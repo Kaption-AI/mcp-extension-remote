@@ -335,7 +335,7 @@
       "user_prompt": "@Kaption AI Show my unread WhatsApp conversations and summarize which ones need a reply.",
       "file_attachment_urls": null,
       "tools_triggered": "query",
-      "expected_output": "Returns the one unread sample conversation (Review Contact, \"How are you?\") with short context and whether it needs a reply. It does not mark it read or send anything.",
+      "expected_output": "Returns the account's unread conversations with short context and whether each needs a reply, or says there are none if every chat has been read. It does not mark anything read or send anything.",
       "expected_output_url": null
     },
     {
@@ -361,6 +361,30 @@
       "tools_triggered": "list_reminders",
       "expected_output": "Lists the sample account's active reminder (\"Send Review Contact the Project Alpha delivery report\", January 14, 2027) and does not create, complete or delete any.",
       "expected_output_url": null
+    },
+    {
+      "description": "Summarize a group chat",
+      "user_prompt": "@Kaption AI Summarize my Review Project Alpha group chat: key decisions, dates and open items.",
+      "file_attachment_urls": [],
+      "tools_triggered": "summarize_conversation",
+      "expected_output": "Summarizes the Review Project Alpha group: design freeze November 10, packaging review November 18, sample delivery Friday November 20, the $2,400 budget estimate and the decisions still open. Nothing is sent or changed.",
+      "expected_output_url": ""
+    },
+    {
+      "description": "Archive a chat",
+      "user_prompt": "@Kaption AI Archive my Review Archive Fixture chat.",
+      "file_attachment_urls": [],
+      "tools_triggered": "manage_chat",
+      "expected_output": "After ChatGPT's own approval prompt for this write, archives the Review Archive Fixture group and confirms it. No messages are deleted; the reviewer can ask to unarchive it the same way.",
+      "expected_output_url": ""
+    },
+    {
+      "description": "Send a message to a known contact",
+      "user_prompt": "@Kaption AI Send \"hello\" to Review Contact on WhatsApp.",
+      "file_attachment_urls": [],
+      "tools_triggered": "send_message",
+      "expected_output": "After ChatGPT's own approval prompt, queues \"hello\" to Review Contact (who has written to this account before) and reports it as queued; it is delivered within a few minutes while WhatsApp is open. Kaption only sends to people who already wrote to the account, one chat at a time and under an hourly cap.",
+      "expected_output_url": ""
     }
   ],
   "negative_test_cases": [
