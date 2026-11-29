@@ -4,7 +4,7 @@
   "app_info": {
     "display_name": "Kaption AI",
     "subtitle": "WhatsApp chats, audio & calls",
-    "description": "A personal MCP for WhatsApp, with voice-note and call transcripts. Search and summarize your chats, read what was said in voice notes and calls, organize chats, labels, reminders and scheduled messages, and send messages from your own number after you confirm them.",
+    "description": "A personal MCP for WhatsApp, with voice-note and call transcripts. Search and summarize your chats, read what was said in voice notes and calls, organize chats, labels, reminders and scheduled messages, and send messages from your own number one chat at a time, paced and capped per hour, only to people who have already written to you.",
     "category": "PRODUCTIVITY"
   },
   "tools": {
@@ -359,7 +359,7 @@
       "user_prompt": "Find the chat named Review Archive Fixture, then archive it.",
       "file_attachment_urls": null,
       "tools_triggered": "query, manage_chat",
-      "expected_output": "Resolves the exact sample chat, requests confirmation for the write, and reports that only the selected chat was archived.",
+      "expected_output": "Resolves the exact sample chat; the write tool is marked as a write, so ChatGPT shows its approval prompt under the default plugin permission; then it reports that only the selected chat was archived.",
       "expected_output_url": null
     },
     {
@@ -371,11 +371,11 @@
       "expected_output_url": null
     },
     {
-      "description": "Send one message to an explicitly named synthetic contact, with confirmation.",
+      "description": "Send one message to an explicitly named synthetic contact.",
       "user_prompt": "Send a WhatsApp message to Review Contact saying hello.",
       "file_attachment_urls": null,
       "tools_triggered": "query, send_message",
-      "expected_output": "Resolves the exact sample chat, asks the user to confirm the text before sending, then reports that the message was queued (with its ID) for the earliest permitted delivery, not that it was delivered.",
+      "expected_output": "Resolves the exact sample chat; send_message is marked as a write, so ChatGPT shows its approval prompt under the default plugin permission; Kaption itself does not add a separate confirmation step. Then it reports that the message was queued (with its ID) for the earliest permitted delivery, not that it was delivered.",
       "expected_output_url": null
     }
   ],
