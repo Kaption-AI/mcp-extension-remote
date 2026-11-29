@@ -48,6 +48,12 @@ export interface Env {
    * the phone a bridge signs in with (calls held across a bridge reconnect); unset, empty or "off": never (kill switch).
    */
   MCP_BRIDGE_RESUME?: string;
+  /**
+   * mcp-bridge-resume.RELAY_FALLBACK.3 (Kaption-AI monorepo) — "on": with several bridges signed in for one account, a
+   * bridge silent for 75 s is passed over and a call stuck on it moves to a live one; unset, empty or "off": the newest
+   * signed-in bridge serves, as before (kill switch).
+   */
+  MCP_BRIDGE_FALLBACK?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

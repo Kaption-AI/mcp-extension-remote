@@ -106,6 +106,9 @@
     // reconnects, re-sends a cut-off read and keeps the tools listed for 10 minutes. The flag row decides who (owner
     // numbers only at first). Rollback: "" and merge (nothing is asked, every room behaves as before).
     "MCP_BRIDGE_RESUME": "flags",
+    // mcp-bridge-resume.RELAY_FALLBACK.3 — "on": with several bridges of one account signed in, one silent for 75 s
+    // is passed over and a call stuck on it moves to a live one (reads re-sent once, writes rejected). Rollback: "".
+    "MCP_BRIDGE_FALLBACK": "on",
     "BUILD_HASH": "__BUILD_HASH__",
     "COMMIT_SHA": "__COMMIT_SHA__"
   },

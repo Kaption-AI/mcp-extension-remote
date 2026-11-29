@@ -46,6 +46,9 @@ interface PendingRequest {
   /** Waiting for a bridge since its own dropped (ms), with the timer that gives up. */
   orphanedAt?: number;
   orphanTimer?: ReturnType<typeof setTimeout> | null;
+  /** mcp-bridge-resume.RELAY_FALLBACK.2 — when it was sent to its socket, and the timer that watches that socket. */
+  sentAt?: number;
+  watch?: ReturnType<typeof setInterval> | null;
 }
 
 /** mcp-bridge-resume.RELAY_HOLD.1-6 — the room's memory of its bridge, kept in storage across hibernation. */
@@ -70,7 +73,24 @@ export const RESUME_WAIT_MS = 20_000;
 export const RESUME_GRACE_MS = 10 * 60_000;
 const BRIDGE_RESUME_KEY = "bridge-resume";
 
+/** mcp-bridge-resume.RELAY_FALLBACK.1 — every bridge pings each 30 s: one silent this long is gone. */
+export const SILENT_BRIDGE_MS = 75_000;
+/** mcp-bridge-resume.RELAY_FALLBACK.2 — how often a call in flight looks at the socket it was sent to. */
+export const FALLBACK_CHECK_MS = 15_000;
+/** mcp-bridge-resume.RELAY_FALLBACK.1 — a socket's `seenAt` is rewritten at most this often. */
+const SEEN_WRITE_MS = 10_000;
+
+/** mcp-bridge-resume.RELAY_FALLBACK.3 — the relay variable MCP_BRIDGE_FALLBACK is "on". */
+export function bridgeFallbackOn(env: Pick<Env, "MCP_BRIDGE_FALLBACK">): boolean {
+  return String(env.MCP_BRIDGE_FALLBACK ?? "").trim().toLowerCase() === "on";
+}
+
 /** Coarse wait bucket for the log line (enums only). */
+/** mcp-bridge-resume.RELAY_FALLBACK.1 — when a signed-in socket was last heard from (its sign-in counts). */
+function lastHeard(attachment: { authAt?: number; seenAt?: number }): number {
+  return Math.max(attachment.seenAt ?? 0, attachment.authAt ?? 0);
+}
+
 function waitBucket(ms: number): string {
   return ms < 2_000 ? "lt2s" : ms < 5_000 ? "2-5s" : ms < 10_000 ? "5-10s" : ms < 20_000 ? "10-20s" : "gt20s";
 }
@@ -91,6 +111,8 @@ interface WsAttachment {
    * lives, so the ledger can ask rest-api about the account. Never stored anywhere else.
    */
   phoneSeal?: string;
+  /** mcp-bridge-resume.RELAY_FALLBACK.1 — when this socket last sent anything (ping included), to SEEN_WRITE_MS. */
+  seenAt?: number;
 }
 
 /** business-plans.MCP_LEDGER.9 — what the relay adds beside a call's params (the extension's cloud bridge reads it). */
@@ -270,15 +292,25 @@ export class RelayRoom extends DurableObject<Env> {
       const timeout = setTimeout(() => {
         const pending = this.pendingRequests.get(id);
         if (pending?.orphanTimer) clearTimeout(pending.orphanTimer);
+        if (pending?.watch) clearInterval(pending.watch);
         this.pendingRequests.delete(id);
         reject(
           Object.assign(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s`), { code: "timeout" }),
         );
       }, Math.max(0, REQUEST_TIMEOUT_MS - (Date.now() - arrivedAt)));
 
-      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall };
+      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now() };
       if (extra.resume?.retry) Object.assign(pending, { method, params, extra, retry: true });
       this.pendingRequests.set(id, pending);
+      // mcp-bridge-resume.RELAY_FALLBACK.2 — a call on a socket that went silent moves to a live one.
+      // The watch stops itself once the call is answered, rejected or timed out, wherever that happened.
+      if (bridgeFallbackOn(this.env)) {
+        const watch = setInterval(() => {
+          if (this.pendingRequests.get(id) !== pending) clearInterval(watch);
+          else this.checkCallSocket(id);
+        }, FALLBACK_CHECK_MS);
+        pending.watch = watch;
+      }
 
       try {
         this.sendCall(socketForCall, id, method, params, extra, resume);
@@ -450,6 +482,52 @@ export class RelayRoom extends DurableObject<Env> {
   }
 
   /**
+   * mcp-bridge-resume.RELAY_FALLBACK.2 — the socket this call went to has been silent for SILENT_BRIDGE_MS while another
+   * signed-in socket of the account is live: a read is sent there (once), a write is rejected "Extension disconnected"
+   * instead of waiting out the 2 minutes (it is never sent twice). With no live socket the call keeps waiting, as before.
+   */
+  private checkCallSocket(id: number | string): void {
+    const pending = this.pendingRequests.get(id);
+    if (!pending) return;
+    if (pending.orphanedAt !== undefined || !pending.ws) return;
+    const attachment = this.readWsAttachment(pending.ws);
+    if (attachment && Date.now() - lastHeard(attachment) < SILENT_BRIDGE_MS) return;
+    const other = this.servingSocket(pending.ws);
+    const otherAttachment = other ? this.readWsAttachment(other) : null;
+    if (!other || !otherAttachment || Date.now() - lastHeard(otherAttachment) >= SILENT_BRIDGE_MS) return;
+    const waitMs = Date.now() - (pending.sentAt ?? Date.now());
+    if (pending.retry && !pending.retried) {
+      pending.retried = true;
+      pending.ws = other;
+      try {
+        this.sendCall(other, id, pending.method!, pending.params ?? {}, pending.extra ?? {}, { kind: "retried", waitMs });
+        this.logFallback("resent", waitMs);
+        return;
+      } catch (err) {
+        this.settlePending(id, pending);
+        pending.reject(err);
+        return;
+      }
+    }
+    this.settlePending(id, pending);
+    this.logFallback("rejected", waitMs);
+    pending.reject(new Error("Extension disconnected"));
+  }
+
+  private settlePending(id: number | string, pending: PendingRequest): void {
+    clearTimeout(pending.timeout);
+    if (pending.orphanTimer) clearTimeout(pending.orphanTimer);
+    if (pending.watch) clearInterval(pending.watch);
+    this.pendingRequests.delete(id);
+  }
+
+  private logFallback(outcome: "resent" | "rejected", waitMs: number): void {
+    console.log(
+      `[RelayRoom] bridge-fallback outcome=${outcome} wait=${waitBucket(waitMs)} account=${this.accountRef ? sanitizeAccountRefForLog(this.accountRef) : "-"}`,
+    );
+  }
+
+  /**
    * Check if the extension is currently connected and authenticated.
    */
   isExtensionConnected(): boolean {
@@ -467,6 +545,11 @@ export class RelayRoom extends DurableObject<Env> {
     }
     let best: WebSocket | null = null;
     let bestAt = -1;
+    // mcp-bridge-resume.RELAY_FALLBACK.1 — the newest signed-in socket heard from lately; a silent one only when all are.
+    const fallback = bridgeFallbackOn(this.env);
+    let live: WebSocket | null = null;
+    let liveAt = -1;
+    const now = Date.now();
     for (const socket of sockets) {
       if (socket === exclude) continue;
       const attachment = this.readWsAttachment(socket);
@@ -476,7 +559,12 @@ export class RelayRoom extends DurableObject<Env> {
         best = socket;
         bestAt = at;
       }
+      if (fallback && now - lastHeard(attachment) < SILENT_BRIDGE_MS && at >= liveAt) {
+        live = socket;
+        liveAt = at;
+      }
     }
+    if (live) return live;
     if (best) return best;
     // Outside hibernation (tests, first run) the in-memory state is the only record.
     return this.extensionWs && this.authenticated && this.extensionWs !== exclude ? this.extensionWs : null;
@@ -675,6 +763,7 @@ export class RelayRoom extends DurableObject<Env> {
       const pending = this.pendingRequests.get(obj.id as string | number);
       if (pending) {
         clearTimeout(pending.timeout);
+        if (pending.watch) clearInterval(pending.watch);
         this.pendingRequests.delete(obj.id as string | number);
 
         if (obj.error) {
@@ -901,6 +990,11 @@ export class RelayRoom extends DurableObject<Env> {
     const attachment = this.readWsAttachment(ws);
     this.authenticated = attachment?.authenticated === true;
     this.accountRef = attachment?.accountRef ?? null;
+    // mcp-bridge-resume.RELAY_FALLBACK.1 — any message (a ping too) says this bridge is alive.
+    if (attachment?.authenticated && bridgeFallbackOn(this.env)) {
+      const now = Date.now();
+      if (now - (attachment.seenAt ?? 0) >= SEEN_WRITE_MS) this.setWsAttachment(ws, { ...attachment, seenAt: now });
+    }
     this.handleExtensionMessage(message);
   }
 
