@@ -331,35 +331,11 @@
       "expected_output_url": null
     },
     {
-      "description": "Triage unread chats",
-      "user_prompt": "@Kaption AI Show my unread WhatsApp conversations and summarize which ones need a reply.",
-      "file_attachment_urls": null,
-      "tools_triggered": "query",
-      "expected_output": "Returns the account's unread conversations with short context and whether each needs a reply, or says there are none if every chat has been read. It does not mark anything read or send anything.",
-      "expected_output_url": null
-    },
-    {
       "description": "Find a voice-note transcript",
       "user_prompt": "@Kaption AI Find the transcribed voice notes about the sample delivery date.",
       "file_attachment_urls": null,
       "tools_triggered": "query",
       "expected_output": "Finds the voice note in Review Project Alpha and returns its transcript (sample delivery Friday November 20, packaging review November 18), naming the chat it came from.",
-      "expected_output_url": null
-    },
-    {
-      "description": "Busiest chats and response times",
-      "user_prompt": "@Kaption AI Show my busiest WhatsApp chats in the last 30 days and compare their response times.",
-      "file_attachment_urls": null,
-      "tools_triggered": "get_analytics",
-      "expected_output": "Returns a ranking of the account's most active chats over the last 30 days with sent/received counts and a response-time comparison, using only the review account's data.",
-      "expected_output_url": null
-    },
-    {
-      "description": "Upcoming reminders",
-      "user_prompt": "@Kaption AI What reminders do I have coming up?",
-      "file_attachment_urls": null,
-      "tools_triggered": "list_reminders",
-      "expected_output": "Lists the sample account's active reminder (\"Send Review Contact the Project Alpha delivery report\", January 14, 2027) and does not create, complete or delete any.",
       "expected_output_url": null
     },
     {
