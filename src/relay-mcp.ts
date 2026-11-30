@@ -29,6 +29,7 @@ import {
   visibleManageTools,
 } from "./manage-kaption";
 import { withLiveGuide } from "./live-guide";
+import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
 import { z } from "zod";
 import {
   AVATARS_TOOL,
@@ -86,6 +87,9 @@ export class RelayMCP extends McpAgent<Env> {
   private cardsOn = false;
   private cardsCheckedAt = 0;
   private cardTools = new Map<string, { remove(): void }>();
+  /** mcp-reply-to.LIST.1-2 — whether reply_to is listed now, and every always-listed tool's registration. */
+  private replyOn = false;
+  private baseTools = new Map<string, { remove(): void }>();
   /** mcp-apps-cards.AVATAR.1 — the card-only picture tool, registered only while the flag is on. */
   private avatarsTool: { remove(): void } | null = null;
 
@@ -97,6 +101,7 @@ export class RelayMCP extends McpAgent<Env> {
     for (const tool of CLOUD_TOOLS) {
       if (MANAGE_TOOL_FEATURE[tool.name]) continue;
       const registered = this.registerCloudTool(tool);
+      this.baseTools.set(tool.name, registered);
       if (isCardTool(tool.name)) this.cardTools.set(tool.name, registered);
     }
     this.syncAvatarsTool();
@@ -114,7 +119,7 @@ export class RelayMCP extends McpAgent<Env> {
         const accountRef = this.getAccountRef();
         if (!accountRef) throw new Error(NO_ACCOUNT_TEXT);
         // mcp-manage-kaption.HELP.5 — a guide read answers its live page (kaption://guide/{topic}).
-        return withLiveGuide(args, scrubInlineMedia(await this.relayToExtension(accountRef, "kaption_help", args)));
+        return withLiveGuide(args, scrubInlineMedia(await this.relayToExtension(accountRef, "kaption_help", args, false, true)));
       },
       // mcp-apps-cards.FLAG.2-3 — the cards page is listed and readable only while the flag is on.
       cards: () => this.cardsOn,
@@ -145,7 +150,9 @@ export class RelayMCP extends McpAgent<Env> {
     this.cardsOn = on;
     for (const [name, registered] of this.cardTools) {
       registered.remove();
-      this.cardTools.set(name, this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      this.cardTools.set(name, next);
+      this.baseTools.set(name, next);
     }
     this.syncAvatarsTool();
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
@@ -174,10 +181,28 @@ export class RelayMCP extends McpAgent<Env> {
     await this.refreshCards().catch(() => undefined);
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+    this.syncReplyTo(replyToVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
     this.manageVisible = next;
     return [...next];
+  }
+
+  /**
+   * mcp-reply-to.LIST.1-2 — send_message / manage_scheduled_messages list reply_to only while this account's extension
+   * said features.reply_to true; a change re-registers the two (tools/list_changed).
+   */
+  private syncReplyTo(on: boolean): void {
+    if (on === this.replyOn) return;
+    this.replyOn = on;
+    for (const name of REPLY_TO_TOOLS) {
+      const registered = this.baseTools.get(name);
+      if (!registered) continue;
+      registered.remove();
+      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      this.baseTools.set(name, next);
+      if (this.cardTools.has(name)) this.cardTools.set(name, next);
+    }
   }
 
   /** After a call, at most every 30 s: catches a change the room could not tell this session about. */
@@ -219,7 +244,7 @@ export class RelayMCP extends McpAgent<Env> {
         let answer = avatarsAnswer(ids, null);
         if (accountRef && ids.length) {
           try {
-            answer = avatarsAnswer(ids, await this.relayToExtension(accountRef, AVATARS_TOOL, { ids }));
+            answer = avatarsAnswer(ids, await this.relayToExtension(accountRef, AVATARS_TOOL, { ids }, false, true));
           } catch {
             // An older extension, or no WhatsApp tab: initials.
           }
@@ -233,7 +258,9 @@ export class RelayMCP extends McpAgent<Env> {
     );
   }
 
-  private registerCloudTool(tool: ToolDefinition): { remove(): void } {
+  private registerCloudTool(canonical: ToolDefinition): { remove(): void } {
+    // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
+    const tool = toolForListing(canonical, this.replyOn);
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);
@@ -322,7 +349,14 @@ export class RelayMCP extends McpAgent<Env> {
           console.log(
             `[RelayMCP] Relaying ${tool.name} to account=${sanitizeAccountRefForLog(accountRef)} app=${await this.appName(accountRef)} client=${await this.normalizedClient(accountRef)}`,
           );
-          let result = await this.relayToExtension(accountRef, routed.method, cleanArgs, usage.gate?.metered ?? false);
+          let result = await this.relayToExtension(
+            accountRef,
+            routed.method,
+            cleanArgs,
+            usage.gate?.metered ?? false,
+            // mcp-bridge-resume.RELAY_HOLD.3 — only a read-only tool is ever sent twice.
+            tool.annotations?.readOnlyHint === true,
+          );
 
           // Inline media ONLY for an explicit download_media call.
           //   download_media (mcp.TOOLS.6 / mcp.CLOUD_RELAY.6): base64_data flows
@@ -532,7 +566,7 @@ export class RelayMCP extends McpAgent<Env> {
       if (begin.state === "refused") {
         // mcp-overage-billing.LEDGER.3 — past the overage cap: the cap's words (rest-api's), else the plan's.
         const capped = begin.use?.reason === "cap" ? begin.plan?.overage?.message ?? null : null;
-        return { state: "refused", reservation: null, message: capped ?? begin.plan?.message ?? refusalFallback(begin.plan?.limit ?? 0, begin.plan?.period ?? "week", begin.plan?.unit === "credits" ? "credits" : "actions"), usage, lang };
+        return { state: "refused", reservation: null, message: capped ?? begin.plan?.message ?? refusalFallback(begin.plan?.limit ?? 0, begin.plan?.period ?? "month", "credits"), usage, lang };
       }
       return { state: "run", reservation: begin.reserved ? actionId : null, message: null, usage, lang };
     } catch (error) {
@@ -654,6 +688,8 @@ export class RelayMCP extends McpAgent<Env> {
     method: string,
     params: Record<string, unknown>,
     metered = false,
+    // mcp-bridge-resume.RELAY_HOLD.3 — a read-only tool: the room may re-send it once after a bridge drop.
+    retry = false,
   ): Promise<unknown> {
     // mcp-local-hub-growth.CLIENT.3 — the session's client travels beside the call (beside `kaption`).
     const client = await this.callClient(accountRef).catch(() => null);
@@ -661,6 +697,7 @@ export class RelayMCP extends McpAgent<Env> {
     return relayWithAliasSettled(this.env, accountRef, method, params, {
       ...(metered ? { metered: true } : {}),
       ...(client ? { client } : {}),
+      ...(retry ? { resume: { retry: true } } : {}),
     });
   }
 }

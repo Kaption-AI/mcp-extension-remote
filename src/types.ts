@@ -43,6 +43,23 @@ export interface Env {
    * account; unset, empty or "off": no cards and no request (kill switch).
    */
   MCP_APPS_CARDS?: string;
+  /**
+   * mcp-bridge-resume.FLAG.2 (Kaption-AI monorepo) — "flags": ask the flags worker whether MCP_BRIDGE_RESUME is on for
+   * the phone a bridge signs in with (calls held across a bridge reconnect); unset, empty or "off": never (kill switch).
+   */
+  MCP_BRIDGE_RESUME?: string;
+  /**
+   * mcp-bridge-resume.RELAY_FALLBACK.3 (Kaption-AI monorepo) — "on": with several bridges signed in for one account, a
+   * bridge silent for 75 s is passed over and a call stuck on it moves to a live one; unset, empty or "off": the newest
+   * signed-in bridge serves, as before (kill switch).
+   */
+  MCP_BRIDGE_FALLBACK?: string;
+  /**
+   * mcp-connect-flow.FLAG.3 — "on": every sign-in page shows the v2 screens (remembered code: Connect only; otherwise
+   * one Kaption code field with Continue and a small "Use my number instead"). Unset or "off": only browsers that came
+   * through Kaption's MCP_CONNECT_FLOW_V2 (the kaption_connect_v2 cookie) see them; everyone else sees today's page.
+   */
+  MCP_CONNECT_SIGNIN_V2?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

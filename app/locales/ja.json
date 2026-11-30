@@ -165,5 +165,12 @@
   "connect.other_footnote": "コードは 1 回だけ、10 分間有効です。別のブラウザやパソコンでサインインしますか？サインインページで Kaption が表示したコードを貼り付けてください。",
   "err.trust_required": "まず「このサイトを知っていて信頼しています」にチェックを入れてください。",
   "err.another_app_unavailable": "このアプリはまだ Kaption に接続できません。",
-  "err.another_app_rate_limited": "今日は新しいアプリの接続が多すぎます。明日もう一度お試しください。"
+  "err.another_app_rate_limited": "今日は新しいアプリの接続が多すぎます。明日もう一度お試しください。",
+  "connect.go_working": "Kaption が WhatsApp でご本人か確認しています。まもなく {{app}} が開きます。",
+  "connect.go_opening": "{{app}} を開いています…",
+  "connect.go_timeout": "Kaption からコードが届きませんでした。Kaption に戻って、もう一度 {{app}} をクリックしてください。",
+  "signin.paste_hint_v2": "Kaption の「{{app}} を待っています」画面に表示されたコードを貼り付けてください。",
+  "signin.paste_hint_v2_any": "Kaption がアプリを待つ間に表示するコード（AI コネクタ → アシスタントを追加）を貼り付けてください。",
+  "signin.continue": "続ける",
+  "signin.use_number": "電話番号を使う"
 }

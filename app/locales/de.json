@@ -165,5 +165,12 @@
   "connect.other_footnote": "Der Code funktioniert einmal, 10 Minuten lang. Du meldest dich in einem anderen Browser oder auf einem anderen Computer an? Füge dort den Code ein, den Kaption dir gezeigt hat.",
   "err.trust_required": "Setze zuerst das Häkchen bei „Ich kenne diese Website und vertraue ihr“.",
   "err.another_app_unavailable": "Diese App kann sich noch nicht mit Kaption verbinden.",
-  "err.another_app_rate_limited": "Heute wurden zu viele neue Apps verbunden. Versuche es morgen erneut."
+  "err.another_app_rate_limited": "Heute wurden zu viele neue Apps verbunden. Versuche es morgen erneut.",
+  "connect.go_working": "Kaption bestätigt gerade, dass du es auf WhatsApp bist. {{app}} öffnet sich gleich.",
+  "connect.go_opening": "{{app}} wird geöffnet…",
+  "connect.go_timeout": "Kaption hat keinen Code gesendet. Geh zurück zu Kaption und klicke noch einmal auf {{app}}.",
+  "signin.paste_hint_v2": "Füge den Code ein, den Kaption auf dem Bildschirm „Warte auf {{app}}“ zeigt.",
+  "signin.paste_hint_v2_any": "Füge den Code ein, den Kaption zeigt, während es auf deine App wartet, unter KI-Konnektoren → Assistent hinzufügen.",
+  "signin.continue": "Weiter",
+  "signin.use_number": "Stattdessen meine Nummer verwenden"
 }

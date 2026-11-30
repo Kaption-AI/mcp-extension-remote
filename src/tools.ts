@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { REPLY_TO_SENTENCE, replyToSchema } from "./reply-to";
 
 export interface ToolAnnotations {
   title?: string;
@@ -252,11 +253,13 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'send_message',
-    description: 'Queue a WhatsApp message from this computer for the earliest permitted delivery. Needs a newer Kaption version, sending from this computer turned on for the account, and the user\'s consent in Kaption. Supports an existing person chat or eligible group (@g.us) and one image, document, audio or video attachment (8 MiB max). Message is optional with an attachment; audio cannot have captions. Returns queued plus a schedule ID, not proof of delivery. Existing ask-first prompts, 8/hour, 20/day, group limits and delays apply. An assistant cannot accept consent or confirmation. Computer and WhatsApp must remain open. The returned ID can be read with get_scheduled_message (mode local) and cancelled with manage_scheduled_messages (mode local).',
+    description: 'Queue a WhatsApp message from this computer for the earliest permitted delivery. Needs a newer Kaption version, sending from this computer turned on for the account, and the user\'s consent in Kaption. Supports an existing person chat or eligible group (@g.us) and one image, document, audio or video attachment (8 MiB max). Message is optional with an attachment; audio cannot have captions. Returns queued plus a schedule ID, not proof of delivery. Existing ask-first prompts, 8/hour, 20/day, group limits and delays apply. An assistant cannot accept consent or confirmation. Computer and WhatsApp must remain open. The returned ID can be read with get_scheduled_message (mode local) and cancelled with manage_scheduled_messages (mode local).' + REPLY_TO_SENTENCE,
     inputSchema: z.object({
       conversation_id: z.string().min(1).describe('Existing person chat ID or eligible group ID ending @g.us'),
       message: z.string().max(2000).optional().describe('Message or attachment caption; omit for attachment-only sends'),
       attachment: localAttachmentSchema.optional(),
+      // mcp-reply-to.PARAM.1 — listed only while an account said features.reply_to (replyTo.ts toolForListing).
+      reply_to: replyToSchema,
       target_session: z.string().optional().describe('Session ID for multi-account routing'),
     }),
   },
@@ -293,6 +296,8 @@ export const TOOLS: ToolDefinition[] = [
       message: z.string().optional().describe("Message text to send (required for create, optional for update). Bot: one line, max 800 characters. Local: text or caption up to 2000 characters; omit with an attachment"),
       attachment: localAttachmentSchema.nullable().optional().describe('Local create/update only. One attachment; null removes it on update. Omit message for attachment-only sends'),
       datetime: z.string().optional().describe("ISO 8601 datetime when the message should be sent (required for create, optional for update)"),
+      // mcp-reply-to.PARAM.3 — local create only; listed only while an account said features.reply_to.
+      reply_to: replyToSchema,
       notification_type: z.enum(["extension", "whatsapp", "automatic"]).optional().describe('Bot mode only. Notification type. Default: "automatic"'),
       target_session: z.string().optional().describe("Session ID for multi-account routing"),
     }),

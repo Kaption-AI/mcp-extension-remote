@@ -101,6 +101,17 @@
     // flags worker whether MCP_APPS_CARDS is on for its account (interactive cards in Claude / ChatGPT). Unset, "" or
     // "off": no card for anyone and nothing is asked (kill switch). The flag row decides who gets them.
     "MCP_APPS_CARDS": "flags",
+    // mcp-bridge-resume.FLAG.2 (monorepo features/mcp/mcp-bridge-resume.feature.yaml) — "flags": each bridge sign-in asks
+    // the flags worker whether MCP_BRIDGE_RESUME is on for its phone; on, the room holds calls while the bridge
+    // reconnects, re-sends a cut-off read and keeps the tools listed for 10 minutes. The flag row decides who (owner
+    // numbers only at first). Rollback: "" and merge (nothing is asked, every room behaves as before).
+    "MCP_BRIDGE_RESUME": "flags",
+    // mcp-bridge-resume.RELAY_FALLBACK.3 — "on": with several bridges of one account signed in, one silent for 75 s
+    // is passed over and a call stuck on it moves to a live one (reads re-sent once, writes rejected). Rollback: "".
+    "MCP_BRIDGE_FALLBACK": "on",
+    // mcp-connect-flow.FLAG.3 — "on": the v2 sign-in screens for everyone. "off": only for browsers that came through
+    // Kaption's MCP_CONNECT_FLOW_V2 (the owner's numbers), as today for everyone else.
+    "MCP_CONNECT_SIGNIN_V2": "off",
     "BUILD_HASH": "__BUILD_HASH__",
     "COMMIT_SHA": "__COMMIT_SHA__"
   },

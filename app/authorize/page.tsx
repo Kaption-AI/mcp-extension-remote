@@ -7,6 +7,7 @@ import { hmacVerify } from "@/src/otp";
 import type { Env } from "@/src/types";
 import { unknownSiteHost } from "@/src/another-app";
 import { getServerT } from "../i18n-server";
+import { CONNECT_V2_COOKIE, signInV2 } from "@/src/connect-flow-v2";
 
 /**
  * mcp.CONNECT_CODE.5 — the app asking to connect, by the name it registered with (Claude, ChatGPT…), and where signing
@@ -52,9 +53,14 @@ export default async function AuthorizePage({
   let appName: string | null = null;
   let destination: string | null = null;
   let unknownHost: string | null = null;
+  // mcp-connect-flow.FLAG.3 — the v2 sign-in (SIGNIN.1-4): MCP_CONNECT_SIGNIN_V2 = "on", or a browser that came
+  // through Kaption's new flow. Otherwise today's page.
+  const jar = await cookies();
+  let v2 = signInV2(undefined, jar.get(CONNECT_V2_COOKIE)?.value);
   try {
     const { env } = getCloudflareContext() as unknown as { env: Env };
-    const remembered = (await cookies()).get(CONNECT_COOKIE)?.value;
+    v2 = signInV2(env.MCP_CONNECT_SIGNIN_V2, jar.get(CONNECT_V2_COOKIE)?.value);
+    const remembered = jar.get(CONNECT_COOKIE)?.value;
     if (remembered) {
       const phone = await peekConnectCode(connectDeps(env), remembered);
       rememberedFor = phone ? maskPhone(phone) : null;
@@ -73,7 +79,7 @@ export default async function AuthorizePage({
           </div>
         }
       >
-        <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} />
+        <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />
       </Suspense>
     </div>
   );
