@@ -2,6 +2,7 @@
 
 import { LANGUAGES, type TFunc } from "./i18n";
 import { useI18n } from "./LanguageProvider";
+import { Brand } from "./PageChrome";
 
 const EXTENSION_URL = "https://kaptionai.com/extension";
 const GITHUB_URL = "https://github.com/Kaption-AI/mcp-extension-remote";
@@ -33,12 +34,9 @@ export default function LandingPage() {
 
 function Header({ lang, setLang, t }: { lang: string; setLang: (code: string) => void; t: TFunc }) {
   return (
-    <header className="border-b border-neutral-800 bg-neutral-950/80 backdrop-blur-sm sticky top-0 z-50">
-      <div className="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img src="/icon.png" alt="Kaption" width={28} height={28} className="rounded-md" />
-          <span className="font-semibold text-neutral-50 text-lg">Kaption Extension MCP</span>
-        </div>
+    <header className="k-bar sticky top-0 z-50">
+      <div className="max-w-5xl h-full mx-auto px-5 flex items-center justify-between gap-3">
+        <Brand product="Extension MCP" />
         <select
           value={lang}
           onChange={(e) => setLang(e.target.value)}
@@ -56,11 +54,11 @@ function Header({ lang, setLang, t }: { lang: string; setLang: (code: string) =>
 
 function Hero({ t }: { t: TFunc }) {
   return (
-    <section className="text-center py-16 md:py-24 px-5">
-      <h1 className="text-3xl md:text-5xl font-bold text-neutral-50 mb-6 leading-tight">
+    <section className="k-hero text-center py-16 md:py-24 px-5 mb-16">
+      <h1 className="k-display text-4xl md:text-6xl text-neutral-50 mb-6 max-w-4xl mx-auto">
         {t("hero_title")}
       </h1>
-      <p className="text-lg md:text-xl text-neutral-400 max-w-2xl mx-auto mb-10 leading-relaxed">
+      <p className="text-lg md:text-xl font-semibold text-neutral-400 max-w-2xl mx-auto mb-10 leading-relaxed">
         {t("hero_subtitle")}
       </p>
       <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -217,7 +215,7 @@ function VerifiedDeploys({ t }: { t: TFunc }) {
 
 function Footer({ t }: { t: TFunc }) {
   return (
-    <footer className="border-t border-neutral-800 py-8 px-5">
+    <footer className="k-footer py-8 px-5">
       <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-center gap-2 text-sm text-neutral-500">
         <a href="https://kaptionai.com" target="_blank" rel="noopener noreferrer"
           className="hover:text-neutral-300 transition-colors">
