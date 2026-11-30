@@ -11,6 +11,8 @@ import SignIn from "../app/authorize/SignIn";
 import {
   CHATGPT_CONNECTORS_URL,
   CONNECT_V2_COOKIE,
+  GO_PASTE_AFTER_MS,
+  GO_WAIT_MS,
   OPENER_ORIGIN,
   claudePrefillUrl,
   goApp,
@@ -66,10 +68,41 @@ describe("mcp-connect-flow.CLAUDE.3, CHATGPT.2 the go=1 page's destination", () 
     expect(posted).toBeGreaterThan(0);
     expect(dropped).toBeGreaterThan(posted);
     expect(left).toBeGreaterThan(dropped);
+    // The opener is dropped only once the code arrived (Kaption's tab navigates this page to set #c=…).
+    const goFlowSrc = page.slice(page.indexOf("function goFlow"));
+    expect(goFlowSrc.indexOf("window.opener = null")).toBeGreaterThan(goFlowSrc.indexOf('fetch("/connect/remember"'));
     // SAFETY.2 — the code leaves the address bar before it is sent anywhere.
     const goFlow = page.slice(page.indexOf("function goFlow"));
     expect(goFlow.indexOf("replaceState")).toBeLessThan(goFlow.indexOf('fetch("/connect/remember"'));
     expect(goFlow).toContain("v2: true");
+  });
+});
+
+describe("mcp-connect-flow.CLAUDE.7 the go=1 page is never a dead end", () => {
+  const page = readFileSync(path.resolve(__dirname, "../app/connect/page.tsx"), "utf8");
+  const goFlow = page.slice(page.indexOf("function goFlow"), page.indexOf("const other = appId"));
+
+  it("mcp-connect-flow.CLAUDE.7 keeps the opener until the code is in (dropping it on load lost Kaption's hand-off)", () => {
+    const beforeTake = goFlow.slice(0, goFlow.indexOf("const take"));
+    expect(beforeTake).not.toContain("window.opener = null");
+  });
+
+  it("mcp-connect-flow.CLAUDE.7 offers the Kaption code field after a few seconds, and says so before Kaption gives up", () => {
+    expect(GO_PASTE_AFTER_MS).toBeLessThanOrEqual(10_000);
+    // Kaption's handshake waits up to 90 s; the page says it got nothing just after that.
+    expect(GO_WAIT_MS).toBeGreaterThanOrEqual(90_000);
+    expect(GO_WAIT_MS).toBeLessThanOrEqual(120_000);
+    expect(goFlow).toContain("setPasteOpen(true), GO_PASTE_AFTER_MS");
+  });
+
+  it("mcp-connect-flow.CLAUDE.7 the timeout keeps the field usable, and a pasted code takes Kaption's own path", () => {
+    const timeout = goFlow.slice(goFlow.indexOf("const timer"), goFlow.indexOf("GO_WAIT_MS);"));
+    expect(timeout).not.toContain("done = true");
+    expect(timeout).toContain("setPasteOpen(true)");
+    expect(page).toContain('data-testid="connect-go-paste"');
+    expect(page).toContain("window.location.hash = `c=${encodeURIComponent(code)}`");
+    // A refused code lets the person try another.
+    expect(goFlow.match(/done = false;\s*setPasteOpen\(true\)/g)?.length).toBe(2);
   });
 });
 

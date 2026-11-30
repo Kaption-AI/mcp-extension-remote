@@ -43,8 +43,11 @@ export function goApp(search: string): GoApp | null {
 export const OPENER_ORIGIN = "https://web.whatsapp.com";
 export const OPENER_MESSAGE = { type: "kaption-connect-v2", step: "page" } as const;
 
-/** How long a go=1 page waits for Kaption to send the code (Kaption's handshake gives up after 90 s). */
-export const GO_WAIT_MS = 150_000;
+/** How long a go=1 page waits for Kaption to send the code before saying so (Kaption's handshake gives up after 90 s). */
+export const GO_WAIT_MS = 95_000;
+
+/** CLAUDE.7 — when the go=1 page also offers the "Kaption code" field, so nobody waits with no way forward. */
+export const GO_PASTE_AFTER_MS = 8_000;
 
 /** FLAG.3 — the v2 sign-in: the relay's switch, or a browser that came through the new flow. */
 export function signInV2(envValue: string | undefined, cookieValue: string | undefined): boolean {
