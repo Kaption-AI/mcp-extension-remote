@@ -60,6 +60,12 @@ export interface Env {
    * through Kaption's MCP_CONNECT_FLOW_V2 (the kaption_connect_v2 cookie) see them; everyone else sees today's page.
    */
   MCP_CONNECT_SIGNIN_V2?: string;
+  /**
+   * mcp-connect-flow.SETUP_FLAG.3 — the sign-in page for a /mcp?setup=<ID> address: "on" for every setup ID; unset or
+   * "off" (default) only for IDs made with ?preview=1 (testing on the live relay); "kill" for none. Making IDs and the
+   * lookup / claim APIs answer either way (nothing reaches them unless the website or the app use them).
+   */
+  MCP_SETUP_ID?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

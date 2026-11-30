@@ -112,6 +112,9 @@
     // mcp-connect-flow.FLAG.3 — "on": the v2 sign-in screens for everyone. "off": only for browsers that came through
     // Kaption's MCP_CONNECT_FLOW_V2 (the owner's numbers), as today for everyone else.
     "MCP_CONNECT_SIGNIN_V2": "off",
+    // mcp-connect-flow.SETUP_FLAG.3 — "on": the setup-ID sign-in for every /mcp?setup= address. "off": only IDs made
+    // with /setup/claude?preview=1 (testing). "kill": none. Making IDs and the claim API answer either way.
+    "MCP_SETUP_ID": "off",
     "BUILD_HASH": "__BUILD_HASH__",
     "COMMIT_SHA": "__COMMIT_SHA__"
   },
