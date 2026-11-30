@@ -197,3 +197,87 @@ describe("mcp-bridge-resume.RELAY_FALLBACK", () => {
     expect(browser.attachment.seenAt).toBeUndefined();
   });
 });
+
+describe("mcp-bridge-resume.RELAY_FALLBACK.4 — a \"from this computer\" item is looked for on the account's other bridges", () => {
+  const NOT_FOUND = { code: -32001, message: "This message no longer exists. (reason: not-found)" };
+  const fail = (h: ReturnType<typeof harness>, s: FakeSocket, id: number, error: unknown = NOT_FOUND) =>
+    h.room.webSocketMessage(s as any, JSON.stringify({ jsonrpc: "2.0", id, error }));
+  /** Edge scheduled the item; Kaption.app signed in later, so it serves the account's calls (the W4 case). */
+  async function twoComputers(env?: Record<string, unknown>) {
+    const h = harness(env);
+    const edge = await h.connect();
+    await h.pass(30_000, [edge]);
+    const app = await h.connect();
+    await h.pass(30_000, [edge, app]);
+    return { h, edge, app };
+  }
+
+  it("mcp-bridge-resume.RELAY_FALLBACK.4 — get_scheduled_message: not-found on the serving app, found on Edge", async () => {
+    const { h, edge, app } = await twoComputers();
+    const call = h.room.handleMcpRequest("get_scheduled_message", { id: "8d3b6ba49c549e612c226273cb36b8ea", mode: "local" });
+    await flush();
+    expect(app.calls()).toHaveLength(1);
+    await fail(h, app, app.calls()[0].id);
+    await flush();
+    expect(edge.calls()).toHaveLength(1);
+    expect(edge.calls()[0]).toMatchObject({ method: "get_scheduled_message", params: { id: "8d3b6ba49c549e612c226273cb36b8ea" } });
+    await h.answer(edge, edge.calls()[0].id, { scheduled_message: { status: "failed" } });
+    await expect(call).resolves.toEqual({ scheduled_message: { status: "failed" } });
+  });
+
+  it("mcp-bridge-resume.RELAY_FALLBACK.4 — a cancel by id (mode omitted) reaches the computer that holds it, once", async () => {
+    const { h, edge, app } = await twoComputers();
+    const call = h.room.handleMcpRequest("manage_scheduled_messages", { action: "cancel", id: "abcdef0123456789" });
+    await flush();
+    await fail(h, app, app.calls()[0].id);
+    await flush();
+    await h.answer(edge, edge.calls()[0].id, { cancelled: true });
+    await expect(call).resolves.toEqual({ cancelled: true });
+    expect(app.calls()).toHaveLength(1);
+    expect(edge.calls()).toHaveLength(1);
+  });
+
+  it("mcp-bridge-resume.RELAY_FALLBACK.4 — not-found everywhere: the not-found stands, each bridge asked once", async () => {
+    const { h, edge, app } = await twoComputers();
+    const call = settled(h.room.handleMcpRequest("get_scheduled_message", { id: "abcdef0123456789", mode: "local" }));
+    await flush();
+    await fail(h, app, app.calls()[0].id);
+    await flush();
+    await fail(h, edge, edge.calls()[0].id);
+    await flush();
+    expect(call.state).toBe("rejected");
+    expect(String((call.value as Error).message)).toMatch(/reason: not-found/);
+    expect(app.calls()).toHaveLength(1);
+    expect(edge.calls()).toHaveLength(1);
+  });
+
+  it("mcp-bridge-resume.RELAY_FALLBACK.4 — other refusals, bot items and list calls are never sent on", async () => {
+    const { h, edge, app } = await twoComputers();
+    const other = settled(h.room.handleMcpRequest("get_scheduled_message", { id: "abcdef0123456789", mode: "local" }));
+    await flush();
+    await fail(h, app, app.calls()[0].id, { code: -32602, message: "Sending is paused. (reason: paused)" });
+    await flush();
+    expect(other.state).toBe("rejected");
+    const bot = settled(h.room.handleMcpRequest("get_scheduled_message", { id: "abcdef0123456789", mode: "bot" }));
+    await flush();
+    await fail(h, app, app.calls()[1].id);
+    await flush();
+    expect(bot.state).toBe("rejected");
+    const list = settled(h.room.handleMcpRequest("manage_scheduled_messages", { action: "list", mode: "local" }));
+    await flush();
+    await fail(h, app, app.calls()[2].id);
+    await flush();
+    expect(list.state).toBe("rejected");
+    expect(edge.calls()).toHaveLength(0);
+  });
+
+  it("mcp-bridge-resume.RELAY_FALLBACK.4 — MCP_BRIDGE_FALLBACK unset: the serving bridge's not-found is the answer, as before", async () => {
+    const { h, edge, app } = await twoComputers({});
+    const call = settled(h.room.handleMcpRequest("get_scheduled_message", { id: "abcdef0123456789", mode: "local" }));
+    await flush();
+    await fail(h, app, app.calls()[0].id);
+    await flush();
+    expect(call.state).toBe("rejected");
+    expect(edge.calls()).toHaveLength(0);
+  });
+});
