@@ -13,7 +13,7 @@ import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
+import { GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
 
 const APPS = {
   claude: {
@@ -43,6 +43,9 @@ export default function ConnectPage() {
   const [server, setServer] = useState("https://mcp.kaptionai.com/mcp");
   // mcp-connect-flow.CLAUDE.1 — go=1: waiting for the code, then on to the app.
   const [go, setGo] = useState<GoApp | null>(null);
+  // mcp-connect-flow.CLAUDE.7 — never a dead end: after a few seconds the waiting page also takes the code by hand.
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState("");
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -89,19 +92,19 @@ export default function ConnectPage() {
   }, []);
 
   /**
-   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, KPI.2, SAFETY.1-2 — tell Kaption's tab the page opened, drop the opener, then
-   * wait for #c=… (set by Kaption once its code is ready), remember it and leave for the app.
+   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, KPI.2, CLAUDE.7, SAFETY.1-2 — tell Kaption's tab the page opened, wait for #c=… (set
+   * by Kaption once its code is ready), remember it, drop the opener and leave for the app.
    */
   function goFlow(going: GoApp, start: URL): () => void {
     try {
       window.opener?.postMessage(OPENER_MESSAGE, OPENER_ORIGIN);
     } catch {}
-    try {
-      window.opener = null;
-    } catch {}
+    // The opener stays until the page leaves: dropping it now would also stop Kaption's tab from setting #c=… here
+    // (a disowned window is no longer its opener's to navigate).
     let done = false;
     const take = () => {
       if (done) return;
+      setState("working");
       const now = new URL(window.location.href);
       const code = new URLSearchParams(now.hash.replace(/^#/, "")).get("c") ?? "";
       if (!code) return;
@@ -125,27 +128,39 @@ export default function ConnectPage() {
                 void navigator.clipboard?.writeText(address).catch(() => undefined);
               } catch {}
             }
+            // SAFETY.1 — claude.ai / chatgpt.com never get a handle on Kaption's WhatsApp tab.
+            try {
+              window.opener = null;
+            } catch {}
             window.location.replace(goDestination(going, start.origin, data.masked));
           } else {
+            done = false;
+            setPasteOpen(true);
             setError(data.errorKey ? { key: data.errorKey, params: data.errorParams } : data.error ? { text: data.error } : { key: "connect.expired" });
             setState("failed");
           }
         })
         .catch(() => {
+          done = false;
+          setPasteOpen(true);
           setError({ key: "connect.network_error" });
           setState("failed");
         });
     };
     take();
     window.addEventListener("hashchange", take);
+    // CLAUDE.7 — the paste field shows after a few seconds; the timeout says why, and the field stays (a code pasted
+    // or sent later still works).
+    const pasteTimer = window.setTimeout(() => setPasteOpen(true), GO_PASTE_AFTER_MS);
     const timer = window.setTimeout(() => {
       if (done) return;
-      done = true;
+      setPasteOpen(true);
       setError({ key: "connect.go_timeout", params: { app: APPS[going].name } });
       setState("failed");
     }, GO_WAIT_MS);
     return () => {
       window.removeEventListener("hashchange", take);
+      window.clearTimeout(pasteTimer);
       window.clearTimeout(timer);
     };
   }
@@ -177,6 +192,37 @@ export default function ConnectPage() {
           <p className="text-sm text-neutral-400" data-testid="connect-go-opening">{t("connect.go_opening", { app: APPS[go].name })}</p>
         )}
         {state === "failed" && <p className="text-sm text-red-400" role="alert">{errorText}</p>}
+        {go && pasteOpen && state !== "ready" && (
+          <form
+            className="mt-5"
+            data-testid="connect-go-paste"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const code = pasted.trim();
+              // The same path as Kaption's own hand-off: the fragment, picked up by the hashchange listener.
+              if (code) window.location.hash = `c=${encodeURIComponent(code)}`;
+            }}
+          >
+            <label htmlFor="goCode" className="block text-[13px] text-neutral-400 mb-1.5">
+              {t("signin.paste_hint_v2", { app: APPS[go].name })}
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="goCode"
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                placeholder="ABCD-2345"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-lg border border-neutral-700 bg-neutral-950 text-neutral-50 text-base tracking-[0.12em] font-mono outline-none focus:border-green-500"
+              />
+              <button type="submit" className="px-4 rounded-lg bg-green-500 text-neutral-950 text-sm font-semibold hover:bg-green-600">
+                {t("signin.continue")}
+              </button>
+            </div>
+          </form>
+        )}
         {state === "ready" && !go && (
           <>
             <p className="text-sm text-neutral-400 mb-5 leading-relaxed">
