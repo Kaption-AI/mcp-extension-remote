@@ -29,3 +29,6 @@ export const CHROME_STORE_URL = "https://chromewebstore.google.com/detail/audio-
 export const POLL_MS = 2000;
 /** SETUP_SIGNIN.3 — the page still has focus this long after Open Kaption: the app is probably not installed. */
 export const NO_APP_AFTER_MS = 2000;
+
+/** SETUP_APP.3 — how long the page waits for the extension's answer to "show" (it may open WhatsApp Web first). */
+export const SHOW_WAIT_MS = 65_000;
