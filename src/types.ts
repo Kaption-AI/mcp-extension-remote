@@ -54,6 +54,12 @@ export interface Env {
    * signed-in bridge serves, as before (kill switch).
    */
   MCP_BRIDGE_FALLBACK?: string;
+  /**
+   * mcp-connect-flow.FLAG.3 — "on": every sign-in page shows the v2 screens (remembered code: Connect only; otherwise
+   * one Kaption code field with Continue and a small "Use my number instead"). Unset or "off": only browsers that came
+   * through Kaption's MCP_CONNECT_FLOW_V2 (the kaption_connect_v2 cookie) see them; everyone else sees today's page.
+   */
+  MCP_CONNECT_SIGNIN_V2?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

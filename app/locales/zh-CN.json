@@ -165,5 +165,12 @@
   "connect.other_footnote": "代码只能使用一次，有效期 10 分钟。在其他浏览器或电脑上登录？请在登录页面粘贴 Kaption 显示的代码。",
   "err.trust_required": "请先勾选“我了解并信任这个网站”。",
   "err.another_app_unavailable": "此应用暂时无法连接到 Kaption。",
-  "err.another_app_rate_limited": "今天连接的新应用太多。请明天再试。"
+  "err.another_app_rate_limited": "今天连接的新应用太多。请明天再试。",
+  "connect.go_working": "Kaption 正在 WhatsApp 上确认是你本人。{{app}} 马上就会打开。",
+  "connect.go_opening": "正在打开 {{app}}…",
+  "connect.go_timeout": "Kaption 没有发送代码。请回到 Kaption，再点一次 {{app}}。",
+  "signin.paste_hint_v2": "粘贴 Kaption 在“正在等待 {{app}}”页面上显示的代码。",
+  "signin.paste_hint_v2_any": "粘贴 Kaption 在等待你的应用时显示的代码，位于 AI 连接器 → 添加助手。",
+  "signin.continue": "继续",
+  "signin.use_number": "改用我的号码"
 }

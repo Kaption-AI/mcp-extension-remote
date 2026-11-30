@@ -4,11 +4,16 @@
  * /connect — mcp.CONNECT_CODE.4: where Kaption's "Add to Claude / ChatGPT" lands. The code arrives in the URL
  * fragment (#c=…, never sent to a server by the browser), is remembered on this browser for Kaption's sign-in page,
  * and the page shows the one thing left to do: add the connector in the app. Nothing here signs anyone in.
+ *
+ * mcp-connect-flow.CLAUDE.1-3, CHATGPT.2 — with go=1 (made only by Kaption's MCP_CONNECT_FLOW_V2) the page was opened on
+ * the click, before the code existed: it waits for the code to arrive in the fragment, remembers it, and replaces itself
+ * with claude.ai's Add custom connector filled in, or ChatGPT's connector settings. Without go=1 nothing changes.
  */
 import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
+import { GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
 
 const APPS = {
   claude: {
@@ -36,9 +41,17 @@ export default function ConnectPage() {
   const [copied, setCopied] = useState(false);
   const [appId, setAppId] = useState<PageApp>("claude");
   const [server, setServer] = useState("https://mcp.kaptionai.com/mcp");
+  // mcp-connect-flow.CLAUDE.1 — go=1: waiting for the code, then on to the app.
+  const [go, setGo] = useState<GoApp | null>(null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
+    const going = goApp(url.search);
+    if (going) {
+      setGo(going);
+      setAppId(going);
+      return goFlow(going, url);
+    }
     const requested = url.searchParams.get("app");
     if (requested === "chatgpt" || requested === "claude" || requested === "other") setAppId(requested);
     setServer(`${url.origin}/mcp`);
@@ -75,6 +88,68 @@ export default function ConnectPage() {
       });
   }, []);
 
+  /**
+   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, KPI.2, SAFETY.1-2 — tell Kaption's tab the page opened, drop the opener, then
+   * wait for #c=… (set by Kaption once its code is ready), remember it and leave for the app.
+   */
+  function goFlow(going: GoApp, start: URL): () => void {
+    try {
+      window.opener?.postMessage(OPENER_MESSAGE, OPENER_ORIGIN);
+    } catch {}
+    try {
+      window.opener = null;
+    } catch {}
+    let done = false;
+    const take = () => {
+      if (done) return;
+      const now = new URL(window.location.href);
+      const code = new URLSearchParams(now.hash.replace(/^#/, "")).get("c") ?? "";
+      if (!code) return;
+      done = true;
+      window.history.replaceState(null, "", now.pathname + now.search);
+      void fetch("/connect/remember", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, v2: true }),
+      })
+        .then(async (res) => {
+          const data = (await res.json()) as { masked?: string; error?: string; errorKey?: string; errorParams?: Record<string, string> };
+          if (res.ok && data.masked) {
+            const address = connectorAddress(start.origin, data.masked);
+            setMasked(data.masked);
+            setServer(address);
+            setState("ready");
+            // CHATGPT.1 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
+            if (going === "chatgpt") {
+              try {
+                void navigator.clipboard?.writeText(address).catch(() => undefined);
+              } catch {}
+            }
+            window.location.replace(goDestination(going, start.origin, data.masked));
+          } else {
+            setError(data.errorKey ? { key: data.errorKey, params: data.errorParams } : data.error ? { text: data.error } : { key: "connect.expired" });
+            setState("failed");
+          }
+        })
+        .catch(() => {
+          setError({ key: "connect.network_error" });
+          setState("failed");
+        });
+    };
+    take();
+    window.addEventListener("hashchange", take);
+    const timer = window.setTimeout(() => {
+      if (done) return;
+      done = true;
+      setError({ key: "connect.go_timeout", params: { app: APPS[going].name } });
+      setState("failed");
+    }, GO_WAIT_MS);
+    return () => {
+      window.removeEventListener("hashchange", take);
+      window.clearTimeout(timer);
+    };
+  }
+
   const other = appId === "other";
   const app = other ? null : APPS[appId];
   const errorText = translateError(t, { errorKey: error.key, errorParams: error.params, error: error.text }, "connect.expired");
@@ -93,9 +168,16 @@ export default function ConnectPage() {
     <div className="flex items-center justify-center min-h-screen p-5">
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-8 max-w-[440px] w-full" data-testid="connect-page">
         <h1 className="text-xl mb-2 text-neutral-50">{app ? t("connect.title", { app: app.name }) : t("connect.other_title")}</h1>
-        {state === "working" && <p className="text-sm text-neutral-400">{t("connect.working")}</p>}
+        {state === "working" && (
+          <p className="text-sm text-neutral-400" data-testid={go ? "connect-go-working" : undefined}>
+            {go ? t("connect.go_working", { app: APPS[go].name }) : t("connect.working")}
+          </p>
+        )}
+        {go && state === "ready" && (
+          <p className="text-sm text-neutral-400" data-testid="connect-go-opening">{t("connect.go_opening", { app: APPS[go].name })}</p>
+        )}
         {state === "failed" && <p className="text-sm text-red-400" role="alert">{errorText}</p>}
-        {state === "ready" && (
+        {state === "ready" && !go && (
           <>
             <p className="text-sm text-neutral-400 mb-5 leading-relaxed">
               {rich(t("connect.ready"), { masked: <span className="text-neutral-50 font-medium">{masked}</span> })}

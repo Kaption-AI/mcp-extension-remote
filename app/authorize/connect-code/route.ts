@@ -25,6 +25,7 @@ import type { Env } from "@/src/types";
 import { errorBody, jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
 import { rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
+import { CONNECT_V2_COOKIE } from "@/src/connect-flow-v2";
 import { anotherAppMetadata, audit, gateSignIn, RATE_LIMITED_MESSAGE, takeConnection, UNAVAILABLE_MESSAGE } from "@/src/another-app";
 
 const EXPIRED = "This code doesn't work any more. Get a new one in Kaption → AI Connectors, then paste it here.";
@@ -130,6 +131,8 @@ export async function POST(request: Request): Promise<Response> {
       userId: accountRef,
     });
     if (anotherAppHost) await audit(env.OAUTH_KV, { event: "approved", host: anotherAppHost, clientId: oauthReq.clientId, accountRef });
+    // mcp-connect-flow.KPI.4 — a v2 browser's sign-in (no code, phone or reference in the line).
+    if (jar.get(CONNECT_V2_COOKIE)?.value === "1") console.log(`[connect_v2] signin ${remembered ? "remembered" : "pasted"}`);
     return withHeaders(Response.json({ redirectTo }), headers);
   } catch {
     // [H1] Never leak internal error details

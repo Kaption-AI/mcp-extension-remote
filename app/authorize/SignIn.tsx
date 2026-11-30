@@ -4,6 +4,9 @@
  * mcp.CONNECT_CODE.4-5 — the sign-in page Claude or ChatGPT opens. First, the Kaption code: already there when this
  * browser came from Kaption's Add to Claude (the /connect page remembered it; only the masked phone shows), otherwise
  * pasted from Kaption. "Use my phone number instead" is today's phone + WhatsApp code form, unchanged.
+ *
+ * mcp-connect-flow.SIGNIN.1-4 (v2) — a remembered code shows Connect and no phone link; without one, one Kaption code
+ * field pointing to Kaption's waiting screen with Continue, and the phone route as a small "Use my number instead".
  */
 import { useState } from "react";
 import AnotherAppWarning from "./AnotherAppWarning";
@@ -17,6 +20,7 @@ import {
 } from "@/src/connection-lifetime-options";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
+import { pasteHintKey } from "@/src/connect-flow-v2";
 
 export default function SignIn({
   oauthReqInfo,
@@ -25,6 +29,7 @@ export default function SignIn({
   appName,
   destination,
   unknownHost = null,
+  v2 = false,
 }: {
   oauthReqInfo: string;
   loginHint?: string;
@@ -33,6 +38,8 @@ export default function SignIn({
   destination: string | null;
   /** mcp.ANOTHER_APP.5 — the redirect's host when Kaption doesn't know the app; null for known apps (unchanged). */
   unknownHost?: string | null;
+  /** mcp-connect-flow.FLAG.3 — the v2 screens (SIGNIN.1-4); false: today's page, unchanged. */
+  v2?: boolean;
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"code" | "phone">(loginHint ? "phone" : "code");
@@ -118,8 +125,8 @@ export default function SignIn({
           </button>
         </p>
       ) : (
-        <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
-          {t(unknownHost ? "signin.paste_hint_other" : "signin.paste_hint")}
+        <p className="text-sm text-neutral-400 mb-6 leading-relaxed" data-testid="signin-paste-hint">
+          {t(pasteHintKey(v2, !!unknownHost, appName), { app })}
         </p>
       )}
 
@@ -184,17 +191,33 @@ export default function SignIn({
           data-testid="signin-connect"
           className={`w-full py-3 rounded-lg border-none bg-green-500 text-neutral-950 font-semibold text-sm cursor-pointer mt-5 hover:bg-green-600 disabled:opacity-50 ${blocked ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"}`}
         >
-          {loading ? t("signin.connecting") : t("signin.connect")}
+          {loading
+            ? t("signin.connecting")
+            : v2 && !(useRemembered && rememberedFor)
+              ? t("signin.continue")
+              : t("signin.connect")}
         </button>
       </form>
 
-      <button
-        type="button"
-        onClick={() => setMode("phone")}
-        className="block mx-auto mt-4 text-sm text-neutral-400 hover:text-neutral-200 hover:underline"
-      >
-        {t("signin.use_phone")}
-      </button>
+      {!v2 ? (
+        <button
+          type="button"
+          onClick={() => setMode("phone")}
+          className="block mx-auto mt-4 text-sm text-neutral-400 hover:text-neutral-200 hover:underline"
+        >
+          {t("signin.use_phone")}
+        </button>
+      ) : !(useRemembered && rememberedFor) && (
+        // mcp-connect-flow.SIGNIN.1, SIGNIN.3 — no phone link next to a remembered code; a small one under the field.
+        <button
+          type="button"
+          data-testid="signin-use-number"
+          onClick={() => setMode("phone")}
+          className="block mx-auto mt-4 text-xs text-neutral-500 hover:text-neutral-300 hover:underline"
+        >
+          {t("signin.use_number")}
+        </button>
+      )}
     </div>
   );
 }
