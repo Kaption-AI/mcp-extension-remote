@@ -13,7 +13,7 @@ import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
+import { GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
 
 const APPS = {
   claude: {
@@ -253,7 +253,8 @@ export default function ConnectPage() {
             {app ? (
               <>
                 <a
-                  href={app.open}
+                  // mcp-connect-flow.CLAUDE.8 — Claude opens Add custom connector already filled in (name + this number's address).
+                  href={appId === "claude" ? claudePrefillUrl(server) : app.open}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => { void copy(); }}
