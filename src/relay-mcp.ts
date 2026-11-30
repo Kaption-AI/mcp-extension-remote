@@ -29,6 +29,7 @@ import {
   visibleManageTools,
 } from "./manage-kaption";
 import { withLiveGuide } from "./live-guide";
+import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
 import { z } from "zod";
 import {
   AVATARS_TOOL,
@@ -86,6 +87,9 @@ export class RelayMCP extends McpAgent<Env> {
   private cardsOn = false;
   private cardsCheckedAt = 0;
   private cardTools = new Map<string, { remove(): void }>();
+  /** mcp-reply-to.LIST.1-2 — whether reply_to is listed now, and every always-listed tool's registration. */
+  private replyOn = false;
+  private baseTools = new Map<string, { remove(): void }>();
   /** mcp-apps-cards.AVATAR.1 — the card-only picture tool, registered only while the flag is on. */
   private avatarsTool: { remove(): void } | null = null;
 
@@ -97,6 +101,7 @@ export class RelayMCP extends McpAgent<Env> {
     for (const tool of CLOUD_TOOLS) {
       if (MANAGE_TOOL_FEATURE[tool.name]) continue;
       const registered = this.registerCloudTool(tool);
+      this.baseTools.set(tool.name, registered);
       if (isCardTool(tool.name)) this.cardTools.set(tool.name, registered);
     }
     this.syncAvatarsTool();
@@ -145,7 +150,9 @@ export class RelayMCP extends McpAgent<Env> {
     this.cardsOn = on;
     for (const [name, registered] of this.cardTools) {
       registered.remove();
-      this.cardTools.set(name, this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      this.cardTools.set(name, next);
+      this.baseTools.set(name, next);
     }
     this.syncAvatarsTool();
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
@@ -174,10 +181,28 @@ export class RelayMCP extends McpAgent<Env> {
     await this.refreshCards().catch(() => undefined);
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+    this.syncReplyTo(replyToVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
     this.manageVisible = next;
     return [...next];
+  }
+
+  /**
+   * mcp-reply-to.LIST.1-2 — send_message / manage_scheduled_messages list reply_to only while this account's extension
+   * said features.reply_to true; a change re-registers the two (tools/list_changed).
+   */
+  private syncReplyTo(on: boolean): void {
+    if (on === this.replyOn) return;
+    this.replyOn = on;
+    for (const name of REPLY_TO_TOOLS) {
+      const registered = this.baseTools.get(name);
+      if (!registered) continue;
+      registered.remove();
+      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      this.baseTools.set(name, next);
+      if (this.cardTools.has(name)) this.cardTools.set(name, next);
+    }
   }
 
   /** After a call, at most every 30 s: catches a change the room could not tell this session about. */
@@ -233,7 +258,9 @@ export class RelayMCP extends McpAgent<Env> {
     );
   }
 
-  private registerCloudTool(tool: ToolDefinition): { remove(): void } {
+  private registerCloudTool(canonical: ToolDefinition): { remove(): void } {
+    // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
+    const tool = toolForListing(canonical, this.replyOn);
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);

@@ -32,6 +32,8 @@ export interface ManageFeatures {
   channels_communities?: boolean;
   /** chat-export.MCP.6 — MCP_EXPORT_CHAT on for this account (export_chat). */
   export_chat?: boolean;
+  /** mcp-reply-to.LIST.1 — MCP_REPLY_TO_MESSAGE on for this account (send_message's reply_to; no tool of its own). */
+  reply_to?: boolean;
 }
 
 /** mcp-manage-kaption.LIST.2 — which `features` key shows each tool. */
@@ -60,7 +62,7 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
 
 export const MANAGE_KAPTION_TOOLS: readonly string[] = Object.freeze(Object.keys(MANAGE_TOOL_FEATURE));
 
-const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat'];
+const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to'];
 
 /** Only booleans are kept; anything else (missing, "yes", 1) is unknown, which counts as no. */
 export function readManageFeatures(features: unknown): ManageFeatures {
