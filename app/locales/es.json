@@ -165,5 +165,12 @@
   "connect.other_footnote": "El código funciona una vez, durante 10 minutos. ¿Inicias sesión desde otro navegador u otra computadora? Pega en la página de inicio de sesión el código que te mostró Kaption.",
   "err.trust_required": "Primero marca \"Conozco este sitio y confío en él\".",
   "err.another_app_unavailable": "Esta app todavía no puede conectarse a Kaption.",
-  "err.another_app_rate_limited": "Demasiadas apps nuevas conectadas hoy. Inténtalo mañana."
+  "err.another_app_rate_limited": "Demasiadas apps nuevas conectadas hoy. Inténtalo mañana.",
+  "connect.go_working": "Kaption está confirmando que eres tú en WhatsApp. {{app}} se abre en un momento.",
+  "connect.go_opening": "Abriendo {{app}}…",
+  "connect.go_timeout": "Kaption no envió un código. Vuelve a Kaption y haz clic en {{app}} otra vez.",
+  "signin.paste_hint_v2": "Pega el código que Kaption muestra en su pantalla “Esperando a {{app}}”.",
+  "signin.paste_hint_v2_any": "Pega el código que Kaption muestra mientras espera a tu app, en Conectores de IA → Agregar un asistente.",
+  "signin.continue": "Continuar",
+  "signin.use_number": "Usar mi número"
 }

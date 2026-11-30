@@ -165,5 +165,12 @@
   "connect.other_footnote": "Kod bir kez ve 10 dakika boyunca çalışır. Başka bir tarayıcıdan veya bilgisayardan mı giriş yapıyorsunuz? Kaption'ın gösterdiği kodu giriş sayfasına yapıştırın.",
   "err.trust_required": "Önce \"Bu siteyi tanıyorum ve güveniyorum\" kutusunu işaretleyin.",
   "err.another_app_unavailable": "Bu uygulama henüz Kaption'a bağlanamıyor.",
-  "err.another_app_rate_limited": "Bugün çok fazla yeni uygulama bağlandı. Yarın tekrar deneyin."
+  "err.another_app_rate_limited": "Bugün çok fazla yeni uygulama bağlandı. Yarın tekrar deneyin.",
+  "connect.go_working": "Kaption, WhatsApp'ta siz olduğunuzu doğruluyor. {{app}} birazdan açılacak.",
+  "connect.go_opening": "{{app}} açılıyor…",
+  "connect.go_timeout": "Kaption kod göndermedi. Kaption'a dönün ve {{app}} seçeneğine yeniden tıklayın.",
+  "signin.paste_hint_v2": "Kaption'ın “{{app}} bekleniyor” ekranında gösterdiği kodu yapıştırın.",
+  "signin.paste_hint_v2_any": "Kaption'ın uygulamanızı beklerken AI Bağlayıcıları → Asistan ekle bölümünde gösterdiği kodu yapıştırın.",
+  "signin.continue": "Devam",
+  "signin.use_number": "Numaramı kullan"
 }

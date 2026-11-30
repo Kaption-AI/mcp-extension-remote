@@ -165,5 +165,12 @@
   "connect.other_footnote": "The code works once, for 10 minutes. Signing in from another browser or computer? Paste the code Kaption showed you on the sign-in page instead.",
   "err.trust_required": "Tick \"I know and trust this site\" first.",
   "err.another_app_unavailable": "This app can't connect to Kaption yet.",
-  "err.another_app_rate_limited": "Too many new apps connected today. Try again tomorrow."
+  "err.another_app_rate_limited": "Too many new apps connected today. Try again tomorrow.",
+  "connect.go_working": "Kaption is confirming it's you on WhatsApp. {{app}} opens in a moment.",
+  "connect.go_opening": "Opening {{app}}…",
+  "connect.go_timeout": "Kaption didn't send a code. Go back to Kaption and click {{app}} again.",
+  "signin.paste_hint_v2": "Paste the code Kaption shows on its “Waiting for {{app}}” screen.",
+  "signin.paste_hint_v2_any": "Paste the code Kaption shows while it waits for your app, in AI Connectors → Add an assistant.",
+  "signin.continue": "Continue",
+  "signin.use_number": "Use my number instead"
 }
