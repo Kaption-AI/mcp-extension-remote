@@ -1,3 +1,292 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* kaptionai.com's type, served from this site (the CSP allows fonts from 'self' only). Mulish and JetBrains Mono are
+   SIL Open Font License 1.1 (Google Fonts). CJK and other scripts fall back to the system font. */
+@font-face { font-family: "Mulish"; font-style: normal; font-weight: 500 900; font-display: swap; src: url("/fonts/mulish-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Mulish"; font-style: normal; font-weight: 500 900; font-display: swap; src: url("/fonts/mulish-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 500 800; font-display: swap; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/*
+ * Kaption Signal, the kaptionai.com look (landing repo: docs/redesign/BRIEF.md, src/styles/signal.css).
+ * Values are "R G B" so Tailwind's /opacity modifiers keep working (tailwind.config.ts maps the class names here).
+ * Light: white ground, deep-green ink, Kaption green buttons with a hard ink "stamp" shadow.
+ * Dark: carbon ground, green accents, green stamps. Follows the visitor's system setting, as kaptionai.com does
+ * before anyone picks a theme there.
+ */
+:root {
+  color-scheme: light;
+  --k-ground: 255 255 255;
+  --k-paper: 248 250 252;
+  --k-card: 255 255 255;
+  --k-well: 255 255 255;
+  --k-soft: 241 245 249;
+  --k-soft-2: 226 232 240;
+  --k-hairline: 226 232 240;
+  --k-edge: 4 34 17;
+  --k-edge-hover: 4 34 17;
+  --k-card-edge: 4 34 17;
+  --k-card-edge-a: 1;
+  --k-ink: 4 34 17;
+  --k-ink-2: 30 41 59;
+  --k-ink-3: 51 65 85;
+  --k-muted: 100 116 139;
+  --k-field: 28 176 85;
+  --k-field-hover: 32 191 94;
+  --k-field-tint: 226 247 203;
+  --k-on-field: 4 34 17;
+  --k-link: 15 122 64;
+  --k-link-hover: 4 34 17;
+  --k-danger: 220 38 38;
+  --k-warn: 245 158 11;
+  --k-warn-ink: 120 53 15;
+  --k-warn-ink-2: 146 64 14;
+  --k-stamp: 4 34 17;
+  --k-focus: 255 77 0;
+  --k-bar-h: 66px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --k-ground: 11 14 16;
+    --k-paper: 11 14 16;
+    --k-card: 18 24 32;
+    --k-well: 11 14 16;
+    --k-soft: 27 35 47;
+    --k-soft-2: 51 65 85;
+    --k-hairline: 39 48 61;
+    --k-edge: 100 116 139;
+    --k-edge-hover: 203 213 225;
+    --k-card-edge: 255 255 255;
+    --k-card-edge-a: 0.16;
+    --k-ink: 248 250 252;
+    --k-ink-2: 226 232 240;
+    --k-ink-3: 203 213 225;
+    --k-muted: 148 163 184;
+    --k-field-hover: 34 197 94;
+    --k-field-tint: 18 53 36;
+    --k-link: 61 220 132;
+    --k-link-hover: 155 231 180;
+    --k-danger: 248 113 113;
+    --k-warn-ink: 254 243 199;
+    --k-warn-ink-2: 253 230 138;
+    --k-stamp: 28 176 85;
+  }
+}
+
+@layer base {
+  body {
+    background: rgb(var(--k-ground));
+    color: rgb(var(--k-ink-3));
+    font-family: Mulish, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1, h2, h3 {
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(var(--k-field) / 0.35);
+  }
+  ::placeholder {
+    color: rgb(var(--k-muted) / 0.7);
+  }
+  /* Selects had color-scheme: dark inline (the old all-dark look); follow the page's scheme instead. */
+  select[style] {
+    color-scheme: inherit !important;
+  }
+}
+
+@layer components {
+  /* The site's uppercase mono label (eyebrows, tags). */
+  .k-label {
+    font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  /* Display type: heavy, uppercase, tight. CJK has no case and needs air between lines. */
+  .k-display {
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -0.05em;
+    line-height: 0.95;
+    text-wrap: balance;
+  }
+  :lang(zh) .k-display, :lang(ja) .k-display {
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  @media (max-width: 640px) {
+    .k-display { hyphens: auto; overflow-wrap: anywhere; }
+  }
+  /* The site's ink tag: ink with green text in light, green with ink text in dark. */
+  .k-tag {
+    background: #042211;
+    color: #1cb055;
+  }
+  @media (prefers-color-scheme: dark) {
+    .k-tag { background: #1cb055; color: #042211; }
+  }
+  /* The brand bar: the site's header strip. */
+  .k-bar {
+    height: var(--k-bar-h);
+    background: rgb(var(--k-paper));
+    border-bottom: 2px solid rgb(var(--k-ink));
+  }
+  @media (prefers-color-scheme: dark) {
+    .k-bar { border-bottom-color: rgb(255 255 255 / 0.1); }
+  }
+  /* Pages under the brand bar: full height minus the bar, so a centered card doesn't scroll. */
+  .k-under-bar > .min-h-screen {
+    min-height: calc(100vh - var(--k-bar-h));
+    min-height: calc(100dvh - var(--k-bar-h));
+  }
+}
+
+/*
+ * Shared pieces, styled by the class names the pages already use (so page logic and markup stay as they are).
+ * Selectors carry an element name, which outranks the single-class utilities they adjust.
+ */
+
+/* Headings are heavy everywhere, as on kaptionai.com (outranks the pages' font-semibold/bold). */
+:is(h1, h2, h3)[class] {
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: rgb(var(--k-ink));
+}
+
+/* Cards: 2px ink outline and a hard stamp shadow (green in dark). */
+div.bg-neutral-900.rounded-xl {
+  border-width: 2px;
+  border-color: rgb(var(--k-card-edge) / var(--k-card-edge-a));
+  box-shadow: 6px 6px 0 0 rgb(var(--k-stamp));
+}
+div.bg-neutral-900.rounded-xl > h1:first-child {
+  font-size: 1.5rem;
+  line-height: 1.15;
+  color: rgb(var(--k-ink));
+  margin-bottom: 0.625rem;
+}
+/* Insets inside a card (the "install Kaption" box). */
+div.bg-neutral-950.rounded-lg {
+  background: rgb(var(--k-soft));
+  border-color: rgb(var(--k-hairline));
+}
+
+/* Primary: Kaption green, ink text, 2px ink border, hard stamp; presses into it. */
+:is(a, button).bg-green-500 {
+  border: 2px solid rgb(var(--k-ink));
+  box-shadow: 4px 4px 0 0 rgb(var(--k-stamp));
+  font-weight: 800;
+  transition: transform 100ms, box-shadow 100ms, background-color 100ms;
+}
+@media (prefers-color-scheme: dark) {
+  :is(a, button).bg-green-500 { border-color: rgb(var(--k-field)); }
+}
+:is(a, button).bg-green-500:not(:disabled):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 0 rgb(var(--k-stamp));
+}
+:is(a, button).bg-green-500:not(:disabled):active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 rgb(var(--k-stamp));
+}
+:is(a, button).bg-green-500:disabled {
+  box-shadow: none;
+}
+
+/* Secondary: transparent with a 2px ink outline (Copy, Learn more, store links, Download). */
+:is(a, button).bg-neutral-800 {
+  background-color: transparent;
+  border: 2px solid rgb(var(--k-edge));
+  font-weight: 800;
+}
+:is(a, button).border.border-neutral-700 {
+  border-width: 2px;
+  font-weight: 800;
+  color: rgb(var(--k-ink));
+}
+:is(a, button).border.border-neutral-700:hover {
+  background-color: rgb(var(--k-ink) / 0.05);
+}
+
+/* Fields: 2px outline, green on focus with a soft green halo. */
+:is(input, select).border {
+  border-width: 2px;
+  font-weight: 600;
+}
+:is(input, select).border:focus {
+  border-color: rgb(var(--k-field));
+  box-shadow: 0 0 0 3px rgb(var(--k-field) / 0.25);
+}
+form label.block {
+  color: rgb(var(--k-ink-2));
+  font-weight: 700;
+}
+
+/* Text links and link-buttons: bold, underlined, as on kaptionai.com. */
+:is(a, button).text-green-400 {
+  font-weight: 800;
+  text-decoration-line: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+}
+
+/* The unknown-site warning: a 2px outline like the site's callouts. */
+div.border-amber-500\/50 {
+  border-width: 2px;
+}
+
+/* Keyboard focus: the site's orange ring. */
+:is(a, button, summary):focus-visible {
+  outline: 3px solid rgb(var(--k-focus));
+  outline-offset: 2px;
+}
+
+/* Landing hero: the site's green field in light (ink type, ink primary button), carbon in dark. */
+.k-hero {
+  background: rgb(var(--k-field));
+  border-bottom: 2px solid rgb(var(--k-ink));
+  --k-muted: 4 34 17;
+  --k-stamp: 255 255 255;
+  --k-edge: 4 34 17;
+  --k-focus: 4 34 17;
+}
+.k-hero :is(a, button).bg-green-500 {
+  background: rgb(var(--k-ink));
+  color: rgb(var(--k-field));
+}
+@media (prefers-color-scheme: dark) {
+  .k-hero {
+    background: rgb(var(--k-ground));
+    border-bottom-color: rgb(255 255 255 / 0.1);
+    --k-muted: 148 163 184;
+    --k-stamp: 28 176 85;
+    --k-edge: 248 250 252;
+    --k-focus: 255 77 0;
+  }
+  .k-hero :is(a, button).bg-green-500 {
+    background: rgb(var(--k-field));
+    color: #042211;
+  }
+}
+.k-hero :is(a, button).border.border-neutral-700 {
+  background: transparent;
+}
+
+/* Landing footer: the site's ink footer. */
+.k-footer {
+  background: #042211;
+  border-top: 2px solid #042211;
+  --k-muted: 201 214 207;
+  --k-ink-3: 28 176 85;
+}
+@media (prefers-color-scheme: dark) {
+  .k-footer { background: #07130c; border-top-color: rgb(255 255 255 / 0.1); }
+}

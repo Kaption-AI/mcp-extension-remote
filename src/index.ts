@@ -1294,10 +1294,15 @@ function authorizeError(
   if (acceptsHtml(req)) {
     const html = `<!doctype html><html lang="${escapeHtml(contentLanguage)}"><head><meta charset="utf-8">`
       + `<meta name="viewport" content="width=device-width, initial-scale=1"><title>Kaption</title>`
-      + `<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;`
-      + `background:#0a0a0a;color:#e5e5e5;font:15px/1.5 system-ui,-apple-system,sans-serif;padding:20px;box-sizing:border-box}`
-      + `main{max-width:420px;background:#171717;border:1px solid #262626;border-radius:12px;padding:28px}`
-      + `h1{font-size:17px;margin:0 0 10px}p{margin:0;color:#a3a3a3}</style></head>`
+      + `<meta name="color-scheme" content="light dark">`
+      // kaptionai.com's look (app/globals.css): Mulish, ink card with a hard stamp shadow; carbon and green in dark.
+      + `<style>@font-face{font-family:Mulish;font-weight:500 900;font-display:swap;src:url(/fonts/mulish-latin.woff2) format("woff2")}`
+      + `body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;`
+      + `background:#fff;color:#334155;font:500 15px/1.5 Mulish,system-ui,-apple-system,sans-serif;padding:20px;box-sizing:border-box}`
+      + `main{max-width:420px;background:#fff;border:2px solid #042211;border-radius:10px;padding:28px;box-shadow:6px 6px 0 0 #042211}`
+      + `h1{font-size:20px;font-weight:900;letter-spacing:-.03em;text-transform:uppercase;color:#042211;margin:0 0 10px}p{margin:0;color:#64748b}`
+      + `@media (prefers-color-scheme:dark){body{background:#0b0e10;color:#cbd5e1}`
+      + `main{background:#121820;border-color:rgba(255,255,255,.16);box-shadow:6px 6px 0 0 #1cb055}h1{color:#f8fafc}p{color:#94a3b8}}</style></head>`
       + `<body><main><h1>Kaption</h1><p data-testid="authorize-error">${escapeHtml(message)}</p></main></body></html>`;
     const headers = new Headers({
       "Content-Type": "text/html; charset=utf-8",
