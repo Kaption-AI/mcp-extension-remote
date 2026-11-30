@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
+import CopyCode from "../CopyCode";
 
 type ErrorState = { error?: string; errorKey?: string; errorParams?: Record<string, string> } | null;
 
@@ -159,8 +160,8 @@ export default function ExtAuthPage() {
           <p className="text-green-500 text-sm mt-3 font-medium">
             {t("ext.done")}
           </p>
-          <div className="mt-3 p-3 rounded-lg bg-neutral-950 border border-neutral-800 font-mono text-[13px] break-all text-neutral-400">
-            {cloudToken}
+          <div className="mt-3 p-3 rounded-lg bg-neutral-950 border border-neutral-800">
+            <CopyCode code={cloudToken} codeClassName="flex-1 font-mono text-[13px] break-all text-neutral-400" testId="ext-token" />
           </div>
         </>
       )}

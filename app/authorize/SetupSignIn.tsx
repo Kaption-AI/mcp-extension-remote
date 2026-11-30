@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../LanguageProvider";
+import CopyCode from "../CopyCode";
 import {
   CHROME_STORE_URL,
   DOWNLOAD_MAC_URL,
@@ -249,7 +250,7 @@ export default function SetupSignIn({
         // SETUP_SIGNIN.4 — another computer: the setup code.
         <div className="mt-6 pt-5 border-t border-neutral-800" data-testid="setup-code-block">
           <p className="text-[13px] text-neutral-400 mb-2">{t("setup.other_computer")}</p>
-          <p className="font-mono text-2xl tracking-[0.18em] text-neutral-50" data-testid="setup-code">{started.code}</p>
+          <CopyCode code={started.code} codeClassName="font-mono text-2xl tracking-[0.18em] text-neutral-50" testId="setup-code" />
         </div>
       )}
 
