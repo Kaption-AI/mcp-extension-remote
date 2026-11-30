@@ -8,6 +8,8 @@ import type { Env } from "@/src/types";
 import { unknownSiteHost } from "@/src/another-app";
 import { getServerT } from "../i18n-server";
 import { CONNECT_V2_COOKIE, signInV2 } from "@/src/connect-flow-v2";
+import SetupSignIn from "./SetupSignIn";
+import { setupScreenFor } from "@/src/setup-signin";
 
 /**
  * mcp.CONNECT_CODE.5 — the app asking to connect, by the name it registered with (Claude, ChatGPT…), and where signing
@@ -57,9 +59,12 @@ export default async function AuthorizePage({
   // through Kaption's new flow. Otherwise today's page.
   const jar = await cookies();
   let v2 = signInV2(undefined, jar.get(CONNECT_V2_COOKIE)?.value);
+  // mcp-connect-flow.SETUP_SIGNIN.1 — a /mcp?setup=<ID> address (the relay set _setup from the signed ID it read).
+  let setupId: string | null = null;
   try {
     const { env } = getCloudflareContext() as unknown as { env: Env };
     v2 = signInV2(env.MCP_CONNECT_SIGNIN_V2, jar.get(CONNECT_V2_COOKIE)?.value);
+    if (oauthReqInfo && typeof params._setup === "string") setupId = await setupScreenFor(env, params._setup);
     const remembered = jar.get(CONNECT_COOKIE)?.value;
     if (remembered) {
       const phone = await peekConnectCode(connectDeps(env), remembered);
@@ -79,7 +84,15 @@ export default async function AuthorizePage({
           </div>
         }
       >
-        <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />
+        {setupId && !unknownHost ? (
+          <SetupSignIn
+            setupId={setupId}
+            oauthReqInfo={oauthReqInfo}
+            fallback={<SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />}
+          />
+        ) : (
+          <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />
+        )}
       </Suspense>
     </div>
   );

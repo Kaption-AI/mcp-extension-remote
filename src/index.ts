@@ -95,6 +95,7 @@ import {
 import { rateLimitHeaders, tooManyRequests } from "./rate-limit";
 import { UNCOUNTED_TOOLS, withUsageHeaders } from "./weekly-usage";
 import { LANG_COOKIE, LANG_HEADER, getT, languageCookie, normalizeLanguage, readCookie, resolveLanguage } from "../app/i18n";
+import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupFromAuthorize } from "./setup-routes";
 
 // Re-export Durable Objects so the wrapper can re-export them for wrangler
 export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
@@ -214,6 +215,9 @@ const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export function getMcpOrigin(requestUrl: URL): string {
   return MCP_ORIGINS.has(requestUrl.origin) ? requestUrl.origin : MCP_ORIGIN;
 }
+
+// mcp-connect-flow.SETUP_ID, SETUP_CLAIM — setup IDs for the website's "Add to Claude" (src/setup-routes.ts).
+registerSetupRoutes(outerApp, getMcpOrigin);
 
 // OpenAI provides the token during portal domain verification. Keeping it in
 // an environment secret lets the well-known endpoint return exactly one token
@@ -1449,6 +1453,14 @@ function createRouter(nextHandler: WorkerHandler) {
     if (url.pathname.startsWith("/ext/connect-code/")) {
       return outerApp.fetch(request, env, ctx);
     }
+    // mcp-connect-flow.SETUP_ID.1-2, SETUP_CLAIM.1-5
+    if (isSetupRoute(url.pathname)) {
+      return outerApp.fetch(request, env, ctx);
+    }
+    // mcp-connect-flow.SETUP_SIGNIN.1 — the setup ID the app named in `resource`, read before it is made canonical.
+    const setupId = url.pathname === "/authorize" && request.method === "GET"
+      ? await setupFromAuthorize(url, env.EPHEMERAL_STATE_SECRET)
+      : null;
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
     if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/internal/ledger/")) {
@@ -1514,6 +1526,9 @@ function createRouter(nextHandler: WorkerHandler) {
             const signed = await hmacSign(encoded, env.INTERNAL_API_KEY);
             const newUrl = new URL(req.url);
             newUrl.searchParams.set("_oauthReqInfo", signed);
+            // mcp-connect-flow.SETUP_SIGNIN.1 — only the relay names the setup ID (from the signed-by-us ID in resource).
+            newUrl.searchParams.delete("_setup");
+            if (setupId) newUrl.searchParams.set("_setup", setupId);
 
             // Look up phone hint stored by /sse?phone= (same IP)
             const ip = req.headers.get("cf-connecting-ip") || "unknown";
@@ -1585,6 +1600,23 @@ function createRouter(nextHandler: WorkerHandler) {
     if (url.pathname === "/sse" || url.pathname.startsWith("/sse/")) {
       const served = await serveSseWithServerToken(request, requestEnv, ctx, mcpOrigin);
       if (served) return served;
+    }
+
+    // mcp-connect-flow.SETUP_CLAIM.8 — on a claimed /mcp?setup= address, a token of another number is refused.
+    if (url.pathname === "/mcp" && url.searchParams.has("setup")) {
+      const auth = request.headers.get("Authorization");
+      if (auth?.startsWith("Bearer ")) {
+        let accountRef: string | null = null;
+        try {
+          const summary = await requestEnv.OAUTH_PROVIDER.unwrapToken(auth.slice(7));
+          const ref = (summary?.grant?.props as { accountRef?: unknown } | undefined)?.accountRef;
+          accountRef = typeof ref === "string" ? ref : null;
+        } catch {
+          accountRef = null;
+        }
+        const refused = await refuseForeignSetupToken(request, requestEnv, accountRef);
+        if (refused) return refused;
+      }
     }
 
     // mcp.CLOUD_RELAY.18 — /authorize names the canonical resource (the /sse or /mcp?… address the app was given).
