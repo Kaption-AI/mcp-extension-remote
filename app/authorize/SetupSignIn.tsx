@@ -18,6 +18,7 @@ import {
   POLL_MS,
   SETUP_PING,
   SETUP_SHOW,
+  SHOW_WAIT_MS,
   claimLink,
 } from "@/src/setup-id-links";
 
@@ -170,7 +171,8 @@ export default function SetupSignIn({
     if (!started || !extension) return;
     setAsked("extension");
     setExtFailed(false);
-    const answer = (await sendTo(extension, { type: SETUP_SHOW, setup: setupId, attempt: started.attempt }, 5000)) as { ok?: unknown } | null;
+    // The extension may open WhatsApp Web first and wait up to a minute for its Kaption bar (mcpSetupExternal.ts).
+    const answer = (await sendTo(extension, { type: SETUP_SHOW, setup: setupId, attempt: started.attempt }, SHOW_WAIT_MS)) as { ok?: unknown } | null;
     if (!answer || answer.ok !== true) setExtFailed(true);
   }, [extension, setupId, started]);
 
