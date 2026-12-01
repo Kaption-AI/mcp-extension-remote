@@ -43,9 +43,26 @@
       {
         "name": "USAGE_TOTALS",
         "class_name": "UsageTotals"
+      },
+      // mcp.RELAY_FILES (monorepo kext/features/mcp/mcp.feature.yaml) — large-file uploads, download links, totals.
+      {
+        "name": "MEDIA_FILES",
+        "class_name": "MediaFiles"
       }
     ]
   },
+
+  // mcp.RELAY_FILES.3, 5 — download_media's link files live in the existing private MCP attachments bucket (the
+  // schedule worker's ATTACHMENTS, used by create_attachment_upload), under links/ only; attachment objects are bare
+  // random ids, so nothing here touches them. The bucket's own lifecycle rule (expire-abandoned: every object after
+  // 1 day) is the backstop behind each link's alarm. Private: no r2.dev access, no custom domain; link files are read
+  // only through GET /files/<token>.
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "kaption-mcp-attachments"
+    }
+  ],
 
   "migrations": [
     {
@@ -55,6 +72,10 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["UsageLedger", "UsageTotals"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["MediaFiles"]
     }
   ],
 
@@ -115,6 +136,9 @@
     // mcp-connect-flow.SETUP_FLAG.3 — "on": the setup-ID sign-in for every /mcp?setup= address. "off": only IDs made
     // with /setup/claude?preview=1 (testing). "kill": none. Making IDs and the claim API answer either way.
     "MCP_SETUP_ID": "off",
+    // mcp.RELAY_FILES.1 — "off": download_media calls offer no download links (the extension answers file-too-large,
+    // reason relay-no-links). Kill switch; needs the FILES bucket above.
+    "MEDIA_LINKS": "on",
     "BUILD_HASH": "__BUILD_HASH__",
     "COMMIT_SHA": "__COMMIT_SHA__"
   },

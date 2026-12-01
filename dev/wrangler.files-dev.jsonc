@@ -1,0 +1,20 @@
+// mcp.RELAY_FILES — LOCAL TESTS ONLY: `npx wrangler dev -c dev/wrangler.files-dev.jsonc` (npm run dev:files).
+// Local R2 and Durable Objects (Miniflare); nothing here is ever deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "mcp-remote-files-dev",
+  "main": "files-worker.ts",
+  "compatibility_date": "2025-10-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "MEDIA_FILES", "class_name": "MediaFiles" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MediaFiles"] }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "kaption-mcp-files-dev" }],
+  "vars": {
+    "EPHEMERAL_STATE_SECRET": "local-dev-only-secret-not-used-anywhere-else",
+    "MEDIA_LINKS": "on",
+    "MEDIA_LINKS_ORIGIN": "http://127.0.0.1:8787",
+    "DEV_OFFERS": "1"
+  },
+  // Never reachable if someone deploys this by mistake: no routes and no workers.dev address.
+  "workers_dev": false
+}
