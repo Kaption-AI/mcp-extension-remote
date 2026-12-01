@@ -176,7 +176,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "download_media",
     description: [
       "Download media content (image, video, audio, document, sticker) from a WhatsApp message.",
-      "Returns base64-encoded media data with metadata.",
+      "Files up to 12 MB come back as base64_data with metadata. Larger files (up to 2 GB): the local connector saves them to a temporary file on this computer and answers saved_to (and expires_hint); the cloud connector answers a private download_url that works for 1 hour and up to 3 downloads (expires_in). Neither returns the bytes. If a large file cannot be delivered the error says why (code: file-too-large).",
       "",
       "Get message_id from query results. The message must be a media message.",
       "",
