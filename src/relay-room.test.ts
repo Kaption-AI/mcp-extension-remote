@@ -225,7 +225,7 @@ describe("mcp.RELAY_FILES.1, 10 download links on download_media and the calls t
     const media = sent.find((m) => m.method === "download_media");
     const query = sent.find((m) => m.method === "query");
     const offer = media.kaption.media_links;
-    expect(offer).toMatchObject({ v: 1, upload_url: "https://mcp.kaptionai.com/files/uploads", part_bytes: 8 * 1024 * 1024, max_bytes: 2 * 1024 ** 3, expires_in: 3600 });
+    expect(offer).toMatchObject({ v: 1, upload_url: "https://mcp-ext.kaptionai.com/files/uploads", part_bytes: 8 * 1024 * 1024, max_bytes: 2 * 1024 ** 3, expires_in: 3600 });
     expect(await verifyTicket("files-secret", offer.ticket)).toBe("acct_test");
     expect(query.kaption).toBeUndefined();
   });
