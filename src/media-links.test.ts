@@ -15,6 +15,8 @@ import {
   contentDisposition,
   handleFilesRequest,
   mediaLinksOffer,
+  uploadOrigin,
+  linksOrigin,
   mintTicket,
   verifyTicket,
   type FilesBucket,
@@ -149,6 +151,15 @@ describe("mcp.RELAY_FILES.1 the offer on download_media", () => {
     const offer = await mediaLinksOffer(env, "acct-ref-1");
     expect(offer).toMatchObject({ v: 1, upload_url: "https://mcp.kaptionai.com/files/uploads", part_bytes: PART_BYTES, max_bytes: 2 * 1024 ** 3, expires_in: 3600 });
     expect(await verifyTicket(SECRET, offer!.ticket as string)).toBe("acct-ref-1");
+  });
+  it("in production uploads go to mcp-ext.kaptionai.com (on every client's egress list); links stay on mcp.kaptionai.com", async () => {
+    const { env } = fakeEnv();
+    const prod = { ...env, MEDIA_LINKS_ORIGIN: undefined };
+    const offer = await mediaLinksOffer(prod, "acct-ref-1");
+    expect(offer!.upload_url).toBe("https://mcp-ext.kaptionai.com/files/uploads");
+    expect(uploadOrigin(prod)).toBe("https://mcp-ext.kaptionai.com");
+    expect(linksOrigin(prod)).toBe("https://mcp.kaptionai.com");
+    expect(uploadOrigin({ MEDIA_UPLOAD_ORIGIN: "https://x.kaptionai.com/" })).toBe("https://x.kaptionai.com");
   });
   it("offers nothing with MEDIA_LINKS off, without the bucket, or without an account", async () => {
     const { env } = fakeEnv();

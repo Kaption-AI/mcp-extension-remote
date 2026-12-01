@@ -76,6 +76,8 @@ export interface Env {
   MEDIA_LINK_TTL_S?: string;
   /** mcp.RELAY_FILES.4 — the origin of upload and download URLs (default https://mcp.kaptionai.com). */
   MEDIA_LINKS_ORIGIN?: string;
+  /** mcp.RELAY_FILES.1 — where the extension uploads (default https://mcp-ext.kaptionai.com). */
+  MEDIA_UPLOAD_ORIGIN?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

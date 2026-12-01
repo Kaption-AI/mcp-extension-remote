@@ -30,6 +30,12 @@ export const UPLOAD_TTL_MS = 60 * 60_000;
 export const LINKS_PER_HOUR = 30;
 export const LINKS_PER_DAY = 200;
 export const DEFAULT_ORIGIN = "https://mcp.kaptionai.com";
+/**
+ * mcp.RELAY_FILES.1 — where the extension uploads: the relay's extension host. Every client's egress allowlist has
+ * mcp-ext.kaptionai.com (the Rust core's HTTP port and the desktop guard list exact hosts, and mcp.kaptionai.com is
+ * not on them), so uploads offered on mcp.kaptionai.com were refused before leaving the client.
+ */
+export const DEFAULT_UPLOAD_ORIGIN = "https://mcp-ext.kaptionai.com";
 /** mcp.RELAY_FILES.5 — every object lives under this prefix (the bucket's lifecycle rule targets it). */
 export const OBJECT_PREFIX = "links/";
 
@@ -102,16 +108,21 @@ export function linksOrigin(env: Pick<Env, "MEDIA_LINKS_ORIGIN">): string {
   return (env.MEDIA_LINKS_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, "");
 }
 
+/** mcp.RELAY_FILES.1 — MEDIA_UPLOAD_ORIGIN, else the links origin when one is set (local runs), else mcp-ext. */
+export function uploadOrigin(env: Pick<Env, "MEDIA_LINKS_ORIGIN" | "MEDIA_UPLOAD_ORIGIN">): string {
+  return (env.MEDIA_UPLOAD_ORIGIN || env.MEDIA_LINKS_ORIGIN || DEFAULT_UPLOAD_ORIGIN).replace(/\/+$/, "");
+}
+
 /** mcp.RELAY_FILES.1 — what a download_media call offers the bridge (null: links off or not configured). */
 export async function mediaLinksOffer(
-  env: Pick<Env, "FILES" | "MEDIA_FILES" | "MEDIA_LINKS" | "MEDIA_LINKS_ORIGIN" | "MEDIA_LINK_TTL_S" | "EPHEMERAL_STATE_SECRET">,
+  env: Pick<Env, "FILES" | "MEDIA_FILES" | "MEDIA_LINKS" | "MEDIA_LINKS_ORIGIN" | "MEDIA_UPLOAD_ORIGIN" | "MEDIA_LINK_TTL_S" | "EPHEMERAL_STATE_SECRET">,
   accountRef: string | null,
   now = Date.now(),
 ): Promise<Record<string, unknown> | null> {
   if (!accountRef || !filesOn(env)) return null;
   return {
     v: 1,
-    upload_url: `${linksOrigin(env)}/files/uploads`,
+    upload_url: `${uploadOrigin(env)}/files/uploads`,
     ticket: await mintTicket(env.EPHEMERAL_STATE_SECRET, accountRef, now),
     part_bytes: PART_BYTES,
     max_bytes: MAX_BYTES,
