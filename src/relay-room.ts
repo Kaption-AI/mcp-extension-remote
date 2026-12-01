@@ -50,6 +50,11 @@ interface PendingRequest {
   /** mcp-bridge-resume.RELAY_FALLBACK.2 — when it was sent to its socket, and the timer that watches that socket. */
   sentAt?: number;
   watch?: ReturnType<typeof setInterval> | null;
+  /**
+   * mcp-bridge-resume.RELAY_FALLBACK.4 — a call about one "from this computer" item by id: the bridges already asked
+   * (each answered not-found), so the item is looked for on every other signed-in bridge of the account once.
+   */
+  ownerSearch?: { tried: WebSocket[]; method: string; params: Record<string, unknown>; extra: RelayCallExtra };
 }
 
 /** mcp-bridge-resume.RELAY_HOLD.1-6 — the room's memory of its bridge, kept in storage across hibernation. */
@@ -84,6 +89,24 @@ const SEEN_WRITE_MS = 10_000;
 /** mcp-bridge-resume.RELAY_FALLBACK.3 — the relay variable MCP_BRIDGE_FALLBACK is "on". */
 export function bridgeFallbackOn(env: Pick<Env, "MCP_BRIDGE_FALLBACK">): boolean {
   return String(env.MCP_BRIDGE_FALLBACK ?? "").trim().toLowerCase() === "on";
+}
+
+/**
+ * mcp-bridge-resume.RELAY_FALLBACK.4 — a call about one "from this computer" (mode local) scheduled item by its id: the
+ * item lives in the queue of the computer it was scheduled on. Bot items (mode bot) live in Kaption's cloud: never.
+ */
+export function localItemCall(method: string, params: Record<string, unknown> | undefined): boolean {
+  if (method !== "get_scheduled_message" && method !== "manage_scheduled_messages") return false;
+  const id = params?.id;
+  if (typeof id !== "string" || !id) return false;
+  if (method === "manage_scheduled_messages" && params?.action === "create") return false;
+  return params?.mode === undefined || params?.mode === "local";
+}
+
+/** mcp-bridge-resume.RELAY_FALLBACK.4 — the bridge's not-found refusal (-32001 … "(reason: not-found)"). */
+function isNotFound(error: unknown): boolean {
+  const message = String((error as { message?: unknown })?.message ?? "");
+  return /\(reason: not-found\)\s*$/.test(message);
 }
 
 /** Coarse wait bucket for the log line (enums only). */
@@ -302,6 +325,9 @@ export class RelayRoom extends DurableObject<Env> {
 
       const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now() };
       if (extra.resume?.retry) Object.assign(pending, { method, params, extra, retry: true });
+      if (bridgeFallbackOn(this.env) && localItemCall(method, params)) {
+        pending.ownerSearch = { tried: [socketForCall], method, params, extra };
+      }
       this.pendingRequests.set(id, pending);
       // mcp-bridge-resume.RELAY_FALLBACK.2 — a call on a socket that went silent moves to a live one.
       // The watch stops itself once the call is answered, rejected or timed out, wherever that happened.
@@ -513,6 +539,52 @@ export class RelayRoom extends DurableObject<Env> {
     this.settlePending(id, pending);
     this.logFallback("rejected", waitMs);
     pending.reject(new Error("Extension disconnected"));
+  }
+
+  /**
+   * mcp-bridge-resume.RELAY_FALLBACK.4 — the bridge answered not-found for a "from this computer" item asked for by id:
+   * each computer keeps its own queue, so the same call goes once to the next signed-in bridge of the account not
+   * asked yet (live ones first, newest first). True when it was sent on; false lets the not-found stand.
+   */
+  private searchItemOwner(id: number | string, pending: PendingRequest, error: unknown): boolean {
+    const search = pending.ownerSearch;
+    if (!search || !isNotFound(error)) return false;
+    const next = this.nextUntriedSocket(search.tried);
+    if (!next) return false;
+    search.tried.push(next);
+    pending.ws = next;
+    pending.sentAt = Date.now();
+    try {
+      this.sendCall(next, id, search.method, search.params, search.extra, null);
+    } catch {
+      return false;
+    }
+    console.log(
+      `[RelayRoom] item-owner-search outcome=asked-next tried=${search.tried.length} account=${this.accountRef ? sanitizeAccountRefForLog(this.accountRef) : "-"}`,
+    );
+    return true;
+  }
+
+  /** mcp-bridge-resume.RELAY_FALLBACK.4 — a signed-in socket not in `tried`: heard from lately first, then newest sign-in. */
+  private nextUntriedSocket(tried: WebSocket[]): WebSocket | null {
+    let sockets: WebSocket[] = [];
+    try {
+      sockets = this.ctx.getWebSockets();
+    } catch {
+      sockets = [];
+    }
+    const now = Date.now();
+    const candidates = sockets
+      .filter((socket) => !tried.includes(socket))
+      .map((socket) => ({ socket, attachment: this.readWsAttachment(socket) }))
+      .filter((entry) => entry.attachment?.authenticated)
+      .map((entry) => ({
+        socket: entry.socket,
+        live: now - lastHeard(entry.attachment!) < SILENT_BRIDGE_MS,
+        at: typeof entry.attachment!.authAt === "number" ? entry.attachment!.authAt : 0,
+      }))
+      .sort((a, b) => Number(b.live) - Number(a.live) || b.at - a.at);
+    return candidates[0]?.socket ?? null;
   }
 
   private settlePending(id: number | string, pending: PendingRequest): void {
@@ -764,6 +836,8 @@ export class RelayRoom extends DurableObject<Env> {
     // JSON-RPC response — resolve pending request
     if (obj.id !== undefined) {
       const pending = this.pendingRequests.get(obj.id as string | number);
+      // mcp-bridge-resume.RELAY_FALLBACK.4 — "no such item" from one computer: ask the account's other bridges.
+      if (pending && obj.error && this.searchItemOwner(obj.id as string | number, pending, obj.error)) return;
       if (pending) {
         clearTimeout(pending.timeout);
         if (pending.watch) clearInterval(pending.watch);
