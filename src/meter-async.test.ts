@@ -40,6 +40,16 @@ function sqlite(): SqlLike {
 }
 
 const NOW = Date.UTC(2026, 10, 3, 12, 0);
+
+// The fixtures stamp usage in November 2026; pin the wall clock there so "this month" reads stay
+// on that month after real time rolls past it (only Date is faked; timers stay real).
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function ledgerObject(): UsageLedger {
@@ -225,6 +235,7 @@ describe("the session's view and gate (business-plans.MCP_ASYNC.1-9)", () => {
   });
 
   it("business-plans.MCP_ASYNC.17 — added latency on the hot path with a 50 ms round trip on every hop", async () => {
+    vi.useRealTimers(); // measures real elapsed time
     const rtt = 50;
     const measure = async (allowance: number, chargeBody: Record<string, unknown>) => {
       const { ledger } = slowLedger(ledgerObject(), rtt);
