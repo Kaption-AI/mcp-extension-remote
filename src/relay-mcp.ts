@@ -30,6 +30,7 @@ import {
 } from "./manage-kaption";
 import { withLiveGuide } from "./live-guide";
 import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
+import { SEND_LIMITS_TOOLS, sendLimitsVisible, toolForSendLimits } from "./send-limits";
 import { z } from "zod";
 import {
   AVATARS_TOOL,
@@ -90,6 +91,8 @@ export class RelayMCP extends McpAgent<Env> {
   /** mcp-reply-to.LIST.1-2 — whether reply_to is listed now, and every always-listed tool's registration. */
   private replyOn = false;
   private baseTools = new Map<string, { remove(): void }>();
+  /** mcp-manage-send-limits.FLAG.2 — whether the settings tools mention the Confirm step now. */
+  private sendLimitsOn = false;
   /** mcp-apps-cards.AVATAR.1 — the card-only picture tool, registered only while the flag is on. */
   private avatarsTool: { remove(): void } | null = null;
 
@@ -182,6 +185,7 @@ export class RelayMCP extends McpAgent<Env> {
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
     this.syncReplyTo(replyToVisible([features]));
+    this.syncSendLimits(sendLimitsVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
     this.manageVisible = next;
@@ -202,6 +206,22 @@ export class RelayMCP extends McpAgent<Env> {
       const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
       this.baseTools.set(name, next);
       if (this.cardTools.has(name)) this.cardTools.set(name, next);
+    }
+  }
+
+  /**
+   * mcp-manage-send-limits.FLAG.2 — get_kaption_settings / update_kaption_settings mention the Confirm step only while
+   * this account's extension said features.manage_send_limits true; a change re-registers the listed ones
+   * (tools/list_changed).
+   */
+  private syncSendLimits(on: boolean): void {
+    if (on === this.sendLimitsOn) return;
+    this.sendLimitsOn = on;
+    for (const name of SEND_LIMITS_TOOLS) {
+      const registered = this.manageTools.get(name);
+      if (!registered) continue;
+      registered.remove();
+      this.manageTools.set(name, this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
     }
   }
 
@@ -260,7 +280,8 @@ export class RelayMCP extends McpAgent<Env> {
 
   private registerCloudTool(canonical: ToolDefinition): { remove(): void } {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
-    const tool = toolForListing(canonical, this.replyOn);
+    // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
+    const tool = toolForSendLimits(toolForListing(canonical, this.replyOn), this.sendLimitsOn);
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);

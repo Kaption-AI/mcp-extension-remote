@@ -28,6 +28,7 @@ import {
 import { rememberPhoneAlias } from "./phone-alias";
 import { readManageFeatures, visibleManageTools, type ManageFeatures } from "./manage-kaption";
 import { replyToVisible } from "./reply-to";
+import { sendLimitsVisible } from "./send-limits";
 import { bridgeResumeConfigured, bridgeResumeOnForPhone } from "./bridge-resume-flag";
 
 interface PendingRequest {
@@ -691,7 +692,9 @@ export class RelayRoom extends DurableObject<Env> {
       if (!storage) return;
       const features = this.manageFeatures(closing);
       // mcp-reply-to.LIST.2 — reply_to changing re-lists send_message / manage_scheduled_messages too.
-      const visible = [...visibleManageTools([features])].join(",") + (replyToVisible([features]) ? "|reply_to" : "");
+      // mcp-manage-send-limits.FLAG.2 — manage_send_limits changing re-lists the settings tools too.
+      const visible = [...visibleManageTools([features])].join(",") + (replyToVisible([features]) ? "|reply_to" : "")
+        + (sendLimitsVisible([features]) ? "|manage_send_limits" : "");
       if ((await storage.get<string>(MANAGE_VISIBLE_KEY)) === visible) return;
       await storage.put(MANAGE_VISIBLE_KEY, visible);
       const watchers = (await storage.get<Record<string, number>>(MANAGE_WATCHERS_KEY)) ?? {};
