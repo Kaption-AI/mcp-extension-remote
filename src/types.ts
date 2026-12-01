@@ -66,16 +66,6 @@ export interface Env {
    * lookup / claim APIs answer either way (nothing reaches them unless the website or the app use them).
    */
   MCP_SETUP_ID?: string;
-  /** mcp.RELAY_FILES.3 (Kaption-AI monorepo) — the private R2 bucket holding large files behind download links. */
-  FILES?: R2Bucket;
-  /** mcp.RELAY_FILES — uploads, links and their totals (MediaFiles Durable Object). */
-  MEDIA_FILES?: DurableObjectNamespace;
-  /** mcp.RELAY_FILES.1 — "off" stops offering download links (kill switch); anything else offers them while FILES is bound. */
-  MEDIA_LINKS?: string;
-  /** mcp.RELAY_FILES.5 — a shorter link life in seconds (5..3599; local tests only). Unset: 1 hour. */
-  MEDIA_LINK_TTL_S?: string;
-  /** mcp.RELAY_FILES.4 — the origin of upload and download URLs (default https://mcp.kaptionai.com). */
-  MEDIA_LINKS_ORIGIN?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */

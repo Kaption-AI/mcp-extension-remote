@@ -19,7 +19,6 @@
  * - [L4] x-request-id propagation
  */
 
-import { handleFilesRequest } from "./media-links";
 import OAuthProvider, { getOAuthApi, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import { BRAND_ICON_PATH, brandIconResponse } from "./brand-icon";
 import { ROBOTS_PATH, robotsResponse } from "./robots";
@@ -101,8 +100,6 @@ import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupFromAu
 
 // Re-export Durable Objects so the wrapper can re-export them for wrangler
 export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
-// mcp.RELAY_FILES — uploads, download links and their totals.
-export { MediaFiles } from "./media-links";
 // mcp.CLOUD_RELAY.18 — service-binding-only entrypoint for other Kaption workers (no route reaches it)
 export { InternalRelay } from "./internal-relay";
 
@@ -1451,12 +1448,6 @@ function createRouter(nextHandler: WorkerHandler) {
     // Public standards and domain-verification routes bypass OAuth.
     if (url.pathname === OPENAI_CHALLENGE_PATH) {
       return outerApp.fetch(request, env, ctx);
-    }
-
-    // mcp.RELAY_FILES — large-file uploads (the call's ticket) and private download links; no OAuth.
-    if (url.pathname.startsWith("/files/")) {
-      const files = await handleFilesRequest(request, env);
-      if (files) return files;
     }
 
     // Routes that bypass OAuth entirely
