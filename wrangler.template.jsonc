@@ -52,14 +52,15 @@
     ]
   },
 
-  // mcp.RELAY_FILES.3, 5 — the private bucket behind download_media's links. Create it (and its lifecycle rule) BEFORE
-  // this deploys: `npx wrangler r2 bucket create kaption-mcp-files` and
-  // `npx wrangler r2 bucket lifecycle add kaption-mcp-files links-1d links/ --expire-days 1 --abort-multipart-days 1`.
-  // Never public: no custom domain, no r2.dev access. Objects are read only through GET /files/<token>.
+  // mcp.RELAY_FILES.3, 5 — download_media's link files live in the existing private MCP attachments bucket (the
+  // schedule worker's ATTACHMENTS, used by create_attachment_upload), under links/ only; attachment objects are bare
+  // random ids, so nothing here touches them. The bucket's own lifecycle rule (expire-abandoned: every object after
+  // 1 day) is the backstop behind each link's alarm. Private: no r2.dev access, no custom domain; link files are read
+  // only through GET /files/<token>.
   "r2_buckets": [
     {
       "binding": "FILES",
-      "bucket_name": "kaption-mcp-files"
+      "bucket_name": "kaption-mcp-attachments"
     }
   ],
 
