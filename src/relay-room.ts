@@ -15,6 +15,7 @@
  * so that the DO can hibernate and resume without losing the connection.
  */
 
+import { mediaLinksOffer } from "./media-links";
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./types";
 import {
@@ -35,6 +36,9 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
   timeout: ReturnType<typeof setTimeout>;
+  /** mcp.RELAY_FILES.10 — when the call reached the room and what its timeout does (call_progress restarts it). */
+  arrivedAt?: number;
+  onTimeout?: () => void;
   /** mcp.CLOUD_RELAY.15 — the socket the request went to; only its close rejects it. */
   ws?: WebSocket | null;
   /** mcp-bridge-resume.RELAY_HOLD.3 — what was sent, kept so a cut-off read can be sent once more. */
@@ -147,7 +151,12 @@ export interface RelayCallExtra {
   client?: { name: string; version: string } | null;
   /** mcp-bridge-resume.RELAY_HOLD.3 — retry: the tool is read-only, so a call cut off by a bridge drop may be re-sent. */
   resume?: { retry: boolean };
+  /** mcp.RELAY_FILES.1 — download_media's offer of a download link (set by the room itself). */
+  mediaLinks?: Record<string, unknown> | null;
 }
+
+/** mcp.RELAY_FILES.10 — a call kept open by a large-file upload: 2 minutes after each progress mark, 15 minutes in all. */
+export const PROGRESS_MAX_MS = 15 * 60_000;
 
 /** mcp-manage-kaption.LIST.2 — MCP sessions (RelayMCP Durable Object ids) told when this room's manage tools change. */
 const MANAGE_WATCHERS_KEY = "manage-watchers";
@@ -184,6 +193,8 @@ function isValidJsonRpc(msg: unknown): msg is Record<string, unknown> {
   }
   // Allow heartbeat messages
   if (obj.type === "ping" || obj.type === "pong" || obj.method === "pong") return true;
+  // mcp.RELAY_FILES.10 — a call still running (a large file being uploaded).
+  if (obj.type === "call_progress" && (typeof obj.id === "number" || typeof obj.id === "string")) return true;
   // Allow auth handshake (JWT-based or legacy token-based)
   if (obj.type === "auth" && (typeof obj.jwt === "string" || typeof obj.token === "string")) return true;
   return false;
@@ -311,20 +322,25 @@ export class RelayRoom extends DurableObject<Env> {
 
     const id = ++this.requestCounter;
     const socketForCall = target;
+    // mcp.RELAY_FILES.1 — download_media offers a download link for a large file (the extension decides).
+    if (method === "download_media" && extra.mediaLinks === undefined) {
+      extra = { ...extra, mediaLinks: await mediaLinksOffer(this.env, this.accountRef).catch(() => null) };
+    }
 
     return new Promise((resolve, reject) => {
       // mcp-bridge-resume.RELAY_HOLD.4 — the 2-minute timeout runs from when the call reached the room.
-      const timeout = setTimeout(() => {
+      const onTimeout = () => {
         const pending = this.pendingRequests.get(id);
         if (pending?.orphanTimer) clearTimeout(pending.orphanTimer);
         if (pending?.watch) clearInterval(pending.watch);
         this.pendingRequests.delete(id);
         reject(
-          Object.assign(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s`), { code: "timeout" }),
+          Object.assign(new Error(`Request timed out after ${Math.round((Date.now() - arrivedAt) / 1000)}s`), { code: "timeout" }),
         );
-      }, Math.max(0, REQUEST_TIMEOUT_MS - (Date.now() - arrivedAt)));
+      };
+      const timeout = setTimeout(onTimeout, Math.max(0, REQUEST_TIMEOUT_MS - (Date.now() - arrivedAt)));
 
-      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now() };
+      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now(), arrivedAt, onTimeout };
       if (extra.resume?.retry) Object.assign(pending, { method, params, extra, retry: true });
       if (bridgeFallbackOn(this.env) && localItemCall(method, params)) {
         pending.ownerSearch = { tried: [socketForCall], method, params, extra };
@@ -350,6 +366,17 @@ export class RelayRoom extends DurableObject<Env> {
     });
   }
 
+  /** mcp.RELAY_FILES.10 — restart call `id`'s timeout (2 minutes), never past 15 minutes from its arrival. */
+  extendCall(id: string | number, now = Date.now()): boolean {
+    const pending = this.pendingRequests.get(id);
+    if (!pending?.onTimeout || pending.arrivedAt === undefined) return false;
+    const left = pending.arrivedAt + PROGRESS_MAX_MS - now;
+    if (left <= 0) return false;
+    clearTimeout(pending.timeout);
+    pending.timeout = setTimeout(pending.onTimeout, Math.min(REQUEST_TIMEOUT_MS, left));
+    return true;
+  }
+
   /** One JSON-RPC call to a bridge. `resume` only after a wait or a re-send (mcp-bridge-resume.RELAY_HOLD.5). */
   private sendCall(
     ws: WebSocket,
@@ -364,6 +391,8 @@ export class RelayRoom extends DurableObject<Env> {
       ...(extra.metered ? { metered: true } : {}),
       // mcp-bridge-resume.RELAY_HOLD.5 — the bridges read it only for their resumed-call KPI.
       ...(resume ? { resume: { kind: resume.kind, waitMs: resume.waitMs } } : {}),
+      // mcp.RELAY_FILES.1 — where and how a large file is uploaded for a link.
+      ...(extra.mediaLinks ? { media_links: extra.mediaLinks } : {}),
     };
     ws.send(
       JSON.stringify({
@@ -833,6 +862,12 @@ export class RelayRoom extends DurableObject<Env> {
 
     // Heartbeat pong — ignore
     if (obj.type === "pong" || obj.method === "pong") {
+      return;
+    }
+
+    // mcp.RELAY_FILES.10 — the bridge is still uploading a large file for this call: its timeout restarts.
+    if (obj.type === "call_progress") {
+      this.extendCall(obj.id as string | number);
       return;
     }
 
