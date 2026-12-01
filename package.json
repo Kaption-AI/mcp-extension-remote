@@ -14,7 +14,9 @@
     "predeploy": "node -e \"if(!(process.env.CI==='true'&&process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_RUN_ID)){console.error('\\n❌ Deploy blocked: must run through GitHub Actions (.github/workflows/deploy.yml).\\n   This requires CI=true AND GITHUB_ACTIONS=true AND GITHUB_RUN_ID — set by the runner, not spoofable accidentally.\\n   Push to main; CI handles deploy.\\n');process.exit(1)}\"",
     "deploy": "npm run build:worker && npm run build:config && npx wrangler deploy",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:files": "wrangler dev -c dev/wrangler.files-dev.jsonc --port 8787 --persist-to .wrangler/files-dev",
+    "e2e:media-links": "node scripts/e2e-media-links.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^0.10.3",

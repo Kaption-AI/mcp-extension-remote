@@ -203,3 +203,69 @@ describe("mcp-local-hub-growth.CLIENT.3 the calling AI app travels beside the ca
     expect(sent[1]).not.toHaveProperty("client");
   });
 });
+
+describe("mcp.RELAY_FILES.1, 10 download links on download_media and the calls they keep open", () => {
+  const filesRoom = (sockets: ReturnType<typeof socket>[], env: Record<string, unknown> = {}) => {
+    const ctx = { getWebSockets: () => sockets, acceptWebSocket: () => undefined };
+    return new RelayRoom(ctx as any, {
+      JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "files-secret", FILES: {}, MEDIA_FILES: {}, MEDIA_LINKS: "on", ...env,
+    } as any);
+  };
+
+  it("mcp.RELAY_FILES.1 a download_media call carries media_links with a ticket for this room's account; other tools never", async () => {
+    const { verifyTicket } = await import("./media-links");
+    const app = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });
+    const r = filesRoom([app]);
+    (r as any).accountRef = "acct_test";
+    void r.handleMcpRequest("download_media", { message_id: "m", conversation_id: "c" }).catch(() => undefined);
+    void r.handleMcpRequest("query", { entity: "messages" }).catch(() => undefined);
+    // The ticket is signed (WebCrypto) before the call goes out.
+    for (let i = 0; i < 100 && app.sent.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    const sent = app.sent.map((m) => JSON.parse(m));
+    const media = sent.find((m) => m.method === "download_media");
+    const query = sent.find((m) => m.method === "query");
+    const offer = media.kaption.media_links;
+    expect(offer).toMatchObject({ v: 1, upload_url: "https://mcp.kaptionai.com/files/uploads", part_bytes: 8 * 1024 * 1024, max_bytes: 2 * 1024 ** 3, expires_in: 3600 });
+    expect(await verifyTicket("files-secret", offer.ticket)).toBe("acct_test");
+    expect(query.kaption).toBeUndefined();
+  });
+
+  it("MEDIA_LINKS off: no offer", async () => {
+    const app = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });
+    const r = filesRoom([app], { MEDIA_LINKS: "off" });
+    (r as any).accountRef = "acct_test";
+    void r.handleMcpRequest("download_media", {}).catch(() => undefined);
+    for (let i = 0; i < 100 && app.sent.length < 1; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(JSON.parse(app.sent[0]).kaption).toBeUndefined();
+  });
+
+  it("mcp.RELAY_FILES.10 call_progress restarts the 2-minute timeout, never past 15 minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      const app = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });
+      const r = filesRoom([app], { FILES: undefined });
+      const outcome = r.handleMcpRequest("download_media", {}).then(() => "ok", (e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(0);
+      const id = JSON.parse(app.sent[0]).id;
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(110_000);
+        await r.webSocketMessage(app as any, JSON.stringify({ type: "call_progress", id }));
+      }
+      // 11 minutes in: still open; answered normally.
+      await r.webSocketMessage(app as any, JSON.stringify({ jsonrpc: "2.0", id, result: { download_url: "https://mcp.kaptionai.com/files/x" } }));
+      expect(await outcome).toBe("ok");
+
+      const late = r.handleMcpRequest("download_media", {}).then(() => "ok", (e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(0);
+      const id2 = JSON.parse(app.sent[1]).id;
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(100_000);
+        await r.webSocketMessage(app as any, JSON.stringify({ type: "call_progress", id: id2 }));
+      }
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(await late).toMatch(/timed out/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
