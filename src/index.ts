@@ -21,6 +21,7 @@
 
 import OAuthProvider, { getOAuthApi, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import { BRAND_ICON_PATH, brandIconResponse } from "./brand-icon";
+import { ROBOTS_PATH, robotsResponse } from "./robots";
 import { Hono } from "hono";
 import {
   connectionLifetimeCallback,
@@ -1433,6 +1434,10 @@ function createRouter(nextHandler: WorkerHandler) {
       && (request.method === "GET" || request.method === "HEAD")
     ) {
       return Response.redirect(LEGACY_HOME_REDIRECT, 301);
+    }
+
+    if (url.pathname === ROBOTS_PATH && (request.method === "GET" || request.method === "HEAD")) {
+      return robotsResponse(request.method);
     }
 
     // mcp.CLOUD_RELAY.23 — the icon directory listings and consent screens show.
