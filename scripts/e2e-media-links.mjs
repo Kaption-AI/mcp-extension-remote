@@ -36,10 +36,16 @@ async function shaFile(path) {
 }
 
 function startServer(port, ttl) {
-  const args = ["wrangler", "dev", "-c", "dev/wrangler.files-dev.jsonc", "--port", String(port), "--ip", "127.0.0.1",
+  const args = ["dev", "-c", "dev/wrangler.files-dev.jsonc", "--port", String(port), "--ip", "127.0.0.1",
     "--persist-to", join(work, `state-${port}`), "--inspector-port", String(port + 1000), "--var", `MEDIA_LINKS_ORIGIN:http://127.0.0.1:${port}`, "--show-interactive-dev-session=false"];
   if (ttl) args.push("--var", `MEDIA_LINK_TTL_S:${ttl}`);
-  const child = spawn("npx", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  // The local wrangler, in its own process group: stop() ends wrangler and its workerd children together.
+  const child = spawn(join(root, "node_modules", ".bin", "wrangler"), args, {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+    env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: process.env.CI ?? "" },
+  });
   let log = "";
   child.stdout.on("data", (d) => { log += d; });
   child.stderr.on("data", (d) => { log += d; });
@@ -49,14 +55,21 @@ function startServer(port, ttl) {
     async ready() {
       for (let i = 0; i < 240; i++) {
         try {
-          const r = await fetch(`http://127.0.0.1:${port}/dev/objects`);
+          const r = await fetch(`http://127.0.0.1:${port}/dev/objects`, { signal: AbortSignal.timeout(3000) });
           if (r.ok) return;
         } catch { /* not yet */ }
         await new Promise((r) => setTimeout(r, 500));
       }
       throw new Error(`wrangler dev on ${port} did not start:\n${log.slice(-2000)}`);
     },
-    stop() { child.kill("SIGINT"); },
+    log: () => log,
+    stop() {
+      for (const signal of ["SIGTERM", "SIGKILL"]) {
+        try { process.kill(-child.pid, signal); } catch { /* gone */ }
+      }
+      child.stdout.destroy();
+      child.stderr.destroy();
+    },
   };
 }
 
@@ -90,6 +103,13 @@ const curl = (url, out) => {
   const code = execFileSync("curl", ["-s", "-o", out, "-w", "%{http_code}", url], { encoding: "utf8" });
   return Number(code);
 };
+
+// A run never hangs CI: 15 minutes at most, whatever happens.
+const deadline = setTimeout(() => {
+  console.error("E2E TIMEOUT");
+  process.exit(2);
+}, Number(arg("timeout-s", "900")) * 1000);
+deadline.unref();
 
 const results = [];
 const main = startServer(8787);
@@ -137,8 +157,15 @@ try {
   if (arg("json")) writeFileSync(arg("json"), JSON.stringify({ results, expiry, ok }, null, 2));
   console.log(ok ? "E2E OK" : "E2E FAILED");
   process.exitCode = ok ? 0 : 1;
+} catch (err) {
+  console.error(String(err?.stack || err));
+  console.error("--- wrangler (8787) ---\n" + main.log().slice(-3000));
+  console.error("--- wrangler (8788) ---\n" + short.log().slice(-3000));
+  console.log("E2E FAILED");
+  process.exitCode = 1;
 } finally {
   main.stop();
   short.stop();
   if (!process.argv.includes("--keep-files")) rmSync(work, { recursive: true, force: true });
 }
+process.exit(process.exitCode ?? 0);
