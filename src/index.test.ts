@@ -667,3 +667,19 @@ describe("brand icon", () => {
     expect(nextHandler.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("robots.txt", () => {
+  it("serves robots.txt without a sign-in and keeps crawlers off the MCP API", async () => {
+    const nextHandler = { fetch: vi.fn(async () => new Response("next")) };
+    const handler = createFetchHandler(nextHandler as any);
+    const { ctx } = createExecutionContext();
+    const response = await handler(new Request("https://mcp.kaptionai.com/robots.txt"), createEnv(), ctx);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^text\/plain/);
+    const body = await response.text();
+    expect(body).toMatch(/^User-agent: \*$/m);
+    expect(body).toMatch(/^Allow: \/\.well-known\/$/m);
+    expect(body).toMatch(/^Disallow: \/$/m);
+    expect(nextHandler.fetch).not.toHaveBeenCalled();
+  });
+});
