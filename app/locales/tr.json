@@ -148,6 +148,7 @@
   "err.otp_expired": "Kodun süresi dolmuş veya kod bulunamadı. Yeni bir kod iste.",
   "err.otp_too_many": "Çok fazla deneme. Yeni bir kod iste.",
   "err.otp_invalid": "Geçersiz kod. {{remaining}} deneme hakkın kaldı.",
+  "err.otp_locked": "Çok fazla yanlış kod. Güvenliğiniz için oturum açma duraklatıldı. {{minutes}} dakika sonra tekrar deneyin.",
   "err.reviewer_not_configured": "İnceleyici erişimi yapılandırılmamış",
   "err.too_many_attempts": "Çok fazla deneme. Daha sonra tekrar dene.",
   "err.reviewer_invalid": "Geçersiz inceleyici kimlik bilgileri",

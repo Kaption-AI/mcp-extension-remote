@@ -148,6 +148,7 @@
   "err.otp_expired": "Code abgelaufen oder nicht gefunden. Fordern Sie einen neuen Code an.",
   "err.otp_too_many": "Zu viele Versuche. Fordern Sie einen neuen Code an.",
   "err.otp_invalid": "Ungültiger Code. Noch {{remaining}} Versuche.",
+  "err.otp_locked": "Zu viele falsche Codes. Zu deiner Sicherheit ist die Anmeldung pausiert. Versuche es in {{minutes}} Minuten erneut.",
   "err.reviewer_not_configured": "Prüferzugang ist nicht konfiguriert",
   "err.too_many_attempts": "Zu viele Versuche. Versuchen Sie es später erneut.",
   "err.reviewer_invalid": "Ungültige Prüfer-Zugangsdaten",

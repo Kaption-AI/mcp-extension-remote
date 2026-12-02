@@ -12,8 +12,8 @@ import {
   hmacVerify,
   readVerifyTicket,
   sanitizeForLog,
-  verifyOTP,
 } from "@/src/otp";
+import { checkCode, clientIp } from "@/src/otp-routes";
 import type { Env } from "@/src/types";
 import { DEFAULT_CONNECTION_LIFETIME } from "@/src/connection-lifetime-options";
 import { jsonError } from "@/app/i18n";
@@ -64,11 +64,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   const anotherAppHost = gate?.kind === "unknown" ? gate.host : null;
 
-  const result = await verifyOTP(env.OAUTH_KV, accountRef, code);
-
-  if (!result.valid) {
-    return jsonError(result.error, { status: 400, code: result.code });
-  }
+  // otp-guard.ACCOUNT.1-4, otp-guard.VERIFY_IP.1 — address limit, account lock, per-code attempts.
+  const check = await checkCode(env, { accountRef, ip: clientIp(request), code });
+  if (!check.ok) return check.response;
 
   // [M3] Verify HMAC signature on oauthReqInfo
   const rawPayload = await hmacVerify(oauthReqInfo, env.INTERNAL_API_KEY);

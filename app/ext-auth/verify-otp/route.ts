@@ -8,11 +8,11 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ExtVerifyOTPSchema } from "@/src/schemas";
 import {
   deriveAccountRef,
-  verifyOTP,
   generateCloudToken,
   storeExtensionSession,
   sanitizeForLog,
 } from "@/src/otp";
+import { checkCode, clientIp } from "@/src/otp-routes";
 import type { Env } from "@/src/types";
 import { corsOptions, withCors } from "../cors";
 import { jsonError } from "@/app/i18n";
@@ -48,11 +48,9 @@ export async function POST(request: Request): Promise<Response> {
     return withCors(jsonError("Invalid phone number format", { status: 400, code: "invalid_phone" }), request);
   }
 
-  const result = await verifyOTP(env.OAUTH_KV, accountRef, code);
-
-  if (!result.valid) {
-    return withCors(jsonError(result.error, { status: 400, code: result.code }), request);
-  }
+  // otp-guard.ACCOUNT.1-4, otp-guard.VERIFY_IP.1 — address limit, account lock, per-code attempts.
+  const check = await checkCode(env, { accountRef, ip: clientIp(request), code });
+  if (!check.ok) return withCors(check.response, request);
 
   // Generate and store a cloud token for the extension
   const cloudToken = generateCloudToken();

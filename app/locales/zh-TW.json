@@ -148,6 +148,7 @@
   "err.otp_expired": "驗證碼已過期或不存在。請要求新的驗證碼。",
   "err.otp_too_many": "嘗試次數過多。請要求新的驗證碼。",
   "err.otp_invalid": "驗證碼無效。還剩 {{remaining}} 次嘗試機會。",
+  "err.otp_locked": "錯誤驗證碼次數過多。為保護你的帳號安全，登入已暫停。請在 {{minutes}} 分鐘後再試。",
   "err.reviewer_not_configured": "尚未設定審查者存取權",
   "err.too_many_attempts": "嘗試次數過多。請稍後再試。",
   "err.reviewer_invalid": "審查者憑證無效",

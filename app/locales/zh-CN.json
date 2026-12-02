@@ -148,6 +148,7 @@
   "err.otp_expired": "验证码已过期或不存在。请获取新验证码。",
   "err.otp_too_many": "尝试次数过多。请获取新验证码。",
   "err.otp_invalid": "验证码无效。还剩 {{remaining}} 次尝试机会。",
+  "err.otp_locked": "错误验证码次数过多。为保护你的账户安全，登录已暂停。请在 {{minutes}} 分钟后重试。",
   "err.reviewer_not_configured": "未配置审核员访问权限",
   "err.too_many_attempts": "尝试次数过多。请稍后再试。",
   "err.reviewer_invalid": "审核员凭据无效",

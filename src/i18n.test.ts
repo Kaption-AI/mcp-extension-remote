@@ -21,6 +21,7 @@ import {
   translateError,
 } from "../app/i18n";
 import { CONNECTION_LIFETIMES } from "./connection-lifetime-options";
+import { OTP_LOCKED_MESSAGE } from "./otp-routes";
 
 const APP_DIR = path.resolve(__dirname, "../app");
 const en = resources.en;
@@ -141,6 +142,12 @@ describe("mcp.CONNECT_CODE.8 server messages", () => {
     }
     for (const m of readFileSync(path.join(__dirname, "schemas.ts"), "utf8").matchAll(/, "([A-Z][^"]+)"\)/g)) messages.add(m[1]);
     for (const m of readFileSync(path.join(__dirname, "otp.ts"), "utf8").matchAll(/error: "([^"]+)"/g)) messages.add(m[1]);
+    // otp-guard — the sign-in code routes' shared answers.
+    const otpRoutes = readFileSync(path.join(__dirname, "otp-routes.ts"), "utf8");
+    for (const m of otpRoutes.matchAll(/jsonError\(\s*"([^"]+)"/g)) messages.add(m[1]);
+    for (const m of otpRoutes.matchAll(/const \w+ = "([^"]+)";/g)) messages.add(m[1]);
+    for (const m of otpRoutes.matchAll(/\? "([^"]+)"\s*: "([^"]+)"/g)) messages.add(m[1]).add(m[2]);
+    messages.add(OTP_LOCKED_MESSAGE(60));
     // The extension's revoke call (no page shows it).
     messages.delete("Missing token");
     expect(messages.size).toBeGreaterThan(25);

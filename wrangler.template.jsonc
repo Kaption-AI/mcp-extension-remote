@@ -48,6 +48,11 @@
       {
         "name": "MEDIA_FILES",
         "class_name": "MediaFiles"
+      },
+      // otp-guard.STORE.1 (features/mcp-relay/otp-guard.feature.yaml) — sign-in codes and every count around them.
+      {
+        "name": "OTP_GUARD",
+        "class_name": "OtpGuard"
       }
     ]
   },
@@ -76,6 +81,10 @@
     {
       "tag": "v3",
       "new_sqlite_classes": ["MediaFiles"]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["OtpGuard"]
     }
   ],
 

@@ -66,6 +66,7 @@ import {
   validateExtensionSession,
   validateJwt,
 } from "./otp";
+import { accountGuard } from "./otp-guard";
 import type { Env } from "./types";
 import { accountRefsForPhone } from "./phone-alias";
 import {
@@ -103,6 +104,8 @@ import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupFromAu
 export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
 // mcp.RELAY_FILES — uploads, download links and their totals.
 export { MediaFiles } from "./media-links";
+// otp-guard.STORE.1 — sign-in codes and their counts.
+export { OtpGuard } from "./otp-guard-do";
 // mcp.CLOUD_RELAY.18 — service-binding-only entrypoint for other Kaption workers (no route reaches it)
 export { InternalRelay } from "./internal-relay";
 
@@ -178,6 +181,7 @@ const OUTER_ROUTE_METHODS: { pattern: RegExp; allow: string }[] = [
   { pattern: /^\/ext\/usage$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/usage\/local$/, allow: "POST, OPTIONS" },
   { pattern: /^\/admin\/usage$/, allow: "GET" },
+  { pattern: /^\/admin\/otp-guard$/, allow: "POST" },
   { pattern: /^\/internal\/ledger\/usage$/, allow: "GET" },
   { pattern: /^\/internal\/ledger\/usage\/batch$/, allow: "POST" },
   { pattern: /^\/transparency(\/(latest|verify|gaps))?$/, allow: "GET, HEAD" },
@@ -798,6 +802,23 @@ function sameSecret(a: string, b: string): boolean {
   for (let i = 0; i < Math.max(left.length, right.length); i++) diff |= (left[i] ?? 0) ^ (right[i] ?? 0);
   return diff === 0;
 }
+
+// otp-guard.ACCOUNT.8 — support: read, and optionally clear, an account's sign-in lock and counts. Kaption's internal
+// services only (Bearer INTERNAL_API_KEY). Body: {"phone": "<digits>", "clear": true|false}. Answers counts only.
+outerApp.post("/admin/otp-guard", async (c) => {
+  const auth = c.req.header("Authorization") ?? "";
+  if (!auth.startsWith("Bearer ") || !sameSecret(auth.slice(7), c.env.INTERNAL_API_KEY ?? "")) {
+    return problem({ status: 401, code: "unauthorized", detail: "Unauthorized" });
+  }
+  const body = (await c.req.json().catch(() => null)) as { phone?: unknown; clear?: unknown } | null;
+  const accountRef = typeof body?.phone === "string" ? await deriveAccountRef(body.phone, c.env.PHONE_REF_SECRET) : null;
+  if (!accountRef) return problem({ status: 400, code: "invalid_phone", detail: "Invalid phone number format" });
+  const guard = accountGuard(c.env, accountRef);
+  const before = await guard.lockState();
+  if (body?.clear === true) await guard.clear();
+  const after = await guard.lockState();
+  return c.json({ before, after, cleared: body?.clear === true }, 200, { "Cache-Control": "no-store" });
+});
 
 // mcp-usage-accounting.ADMIN.1-2 — aggregate usage over every account (no account, no connection), for Kaption's
 // internal services holding the internal API key. ?from=YYYY-MM-DD&to=YYYY-MM-DD (to exclusive; default this month).
@@ -1482,7 +1503,7 @@ function createRouter(nextHandler: WorkerHandler) {
       : null;
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
-    if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/internal/ledger/")) {
+    if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname === "/admin/otp-guard" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/internal/ledger/")) {
       return outerApp.fetch(request, env, ctx);
     }
     // Store phone hint by IP for pre-filling the authorize form.

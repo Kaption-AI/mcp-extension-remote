@@ -26,7 +26,8 @@ vi.mock("next/headers", () => ({
 }));
 
 import { createFetchHandler } from "./index";
-import { deriveAccountRef, hmacSign, sealState, storeOTP } from "./otp";
+import { deriveAccountRef, hmacSign, sealState } from "./otp";
+import { fakeOtpGuardNamespace } from "./test-support/fake-otp-guard";
 import {
   ANOTHER_APP_POLICY_KEY,
   AUDIT_PREFIX,
@@ -65,6 +66,7 @@ function createRelay() {
   const kv = new FakeKV();
   const env = {
     OAUTH_KV: kv,
+    OTP_GUARD: fakeOtpGuardNamespace(),
     JWT_SECRET: "jwt-secret",
     PHONE_REF_SECRET: "phone-ref-secret",
     INTERNAL_API_KEY: "internal-api-key",
@@ -400,7 +402,8 @@ describe("mcp.ANOTHER_APP.5-8 the sign-in: the tick, the phone, the signed reque
 
       // The owner turns it off between the two steps: the verification is refused.
       await setPolicy(relay, { mode: "off" });
-      await storeOTP(relay.kv as unknown as KVNamespace, accountRef, "123456");
+      const guard = (relay.env as unknown as { OTP_GUARD: ReturnType<typeof fakeOtpGuardNamespace> }).OTP_GUARD;
+      expect((await guard.object(`acct:${accountRef}`).send("resend", "123456")).ok).toBe(true);
       const off = await relay.call("/authorize/verify-otp", json({ verifyTicket, code: "123456" }));
       expect(off.status).toBe(403);
 

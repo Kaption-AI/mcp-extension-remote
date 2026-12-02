@@ -1,0 +1,55 @@
+feature:
+  name: otp-guard
+  product: mcp-relay
+  description: >
+    Limits around the WhatsApp sign-in code (OTP) of the cloud relay: how many codes an account and an address can
+    request, how many wrong codes an account and an address can try across every code, and where those counts live.
+    Applies to both sign-in flows: /ext-auth (extension session) and /authorize (OAuth connection).
+
+components:
+  CODE:
+    description: One sign-in code.
+    requirements:
+      1: A code is 6 random digits, expires 5 minutes after it was sent, and a new code replaces the previous one.
+      2: A code accepts at most 5 wrong guesses; after the 5th it is discarded and the page asks for a new code.
+      3: A correct code is accepted once and then discarded.
+      4: A wrong-code answer says how many tries are left, the smaller of what is left on the code and on the account (ACCOUNT.1).
+
+  ACCOUNT:
+    description: Wrong guesses of one account (phone), counted across every code it was sent.
+    requirements:
+      1: Wrong guesses are counted per account across all codes; sending a new code does not reset the count.
+      2: The 10th wrong guess within 24 hours locks sign-in for that account.
+      3: A lock lasts 1 hour; a lock that starts within 24 hours after the previous one ended lasts 4 hours, and the next 24 hours.
+      4: While locked, verifying answers 429 with code "otp_locked", a readable "try again later" message and Retry-After, and the correct code is refused too.
+      5: While locked, no new code is sent to the account (send and resend answer the same "otp_locked" 429).
+      6: A correct code clears the account's wrong-guess count (an earlier lock's escalation memory is kept).
+      7: A guess when no code is pending (expired or never sent) is answered "expired" and does not count as a wrong guess.
+      8: Kaption's internal services (Bearer internal API key) can clear an account's lock and counts, for support.
+
+  SENDS:
+    description: How many codes are sent.
+    requirements:
+      1: An account gets at most 5 codes per hour, counting send and resend on both flows together.
+      2: Resend keeps its own extra limit of 3 per 10 minutes.
+      3: An address (IP) can request at most 100 codes per hour (send and resend, both flows).
+      4: A refused send answers 429 with Retry-After and RateLimit headers; an accepted one carries RateLimit headers.
+
+  VERIFY_IP:
+    description: Guesses from one address (IP), across every account.
+    requirements:
+      1: An address can make at most 30 wrong or unchecked guesses per hour across all accounts on both verify routes; past that, verify answers 429 rate_limited with Retry-After before looking at the code.
+      2: A correct guess does not count against the address.
+
+constraints:
+  STORE:
+    description: Where the counts live.
+    requirements:
+      1: Codes, per-code attempts, account wrong-guess counts, locks, send counts and address counts live in a Durable Object (one per account, one per address), never in a KV read-then-write.
+      2: Each Durable Object handles one request at a time, so parallel guesses are each counted.
+      3: A Durable Object's data is deleted once every window and lock in it is over.
+      4: Without the Durable Object binding, sending and verifying fail closed (500), never unlimited.
+  USERS:
+    description: Normal sign-ins are not hurt.
+    requirements:
+      1: A sign-in with 1-2 codes and a few typos succeeds, and the account is left with a clean wrong-guess count.

@@ -70,6 +70,8 @@ export interface Env {
   FILES?: R2Bucket;
   /** mcp.RELAY_FILES — uploads, links and their totals (MediaFiles Durable Object). */
   MEDIA_FILES?: DurableObjectNamespace;
+  /** otp-guard.STORE.1 — sign-in codes, wrong-guess counts, locks and send counts (OtpGuard Durable Object). */
+  OTP_GUARD?: DurableObjectNamespace;
   /** mcp.RELAY_FILES.1 — "off" stops offering download links (kill switch); anything else offers them while FILES is bound. */
   MEDIA_LINKS?: string;
   /** mcp.RELAY_FILES.5 — a shorter link life in seconds (5..3599; local tests only). Unset: 1 hour. */
@@ -95,12 +97,6 @@ export interface Env {
   OPENAI_APPS_CHALLENGE_TOKEN?: string;
   OPENAI_REVIEW_PASSWORD_SHA256?: string;
   OPENAI_REVIEW_PHONE?: string;
-}
-
-export interface OTPRecord {
-  code: string;
-  attempts: number;
-  createdAt: number;
 }
 
 export interface RateLimitRecord {

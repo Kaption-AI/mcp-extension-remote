@@ -6,21 +6,12 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ExtSendOTPSchema } from "@/src/schemas";
-import {
-  deriveAccountRef,
-  generateOTP,
-  otpSendLimit,
-  otpIpLimit,
-  incrementRateLimit,
-  incrementIpRateLimit,
-  storeOTP,
-  sanitizeForLog,
-} from "@/src/otp";
+import { deriveAccountRef, generateOTP, sanitizeForLog } from "@/src/otp";
+import { beginSend, clientIp } from "@/src/otp-routes";
 import type { Env } from "@/src/types";
 import { corsOptions, withCors } from "../cors";
-import { errorBody, jsonError } from "@/app/i18n";
+import { jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
-import { consumed, rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
 
 export async function OPTIONS(request: Request): Promise<Response> {
   return corsOptions(request);
@@ -53,25 +44,11 @@ export async function POST(request: Request): Promise<Response> {
     return withCors(jsonError("Invalid phone number format", { status: 400, code: "invalid_phone" }), request);
   }
 
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const ipLimit = await otpIpLimit(env.OAUTH_KV, ip);
-  if (ipLimit.remaining <= 0) {
-    const message = "Too many requests. Try again later.";
-    return withCors(tooManyRequests(ipLimit, message, { extra: errorBody(message) }), request);
-  }
-
-  const accountLimit = await otpSendLimit(env.OAUTH_KV, accountRef);
-  if (accountLimit.remaining <= 0) {
-    const message = "Too many OTP requests. Try again in an hour.";
-    return withCors(tooManyRequests(accountLimit, message, { extra: errorBody(message) }), request);
-  }
-  // Both limits count this request from here on.
-  const limitHeaders = rateLimitHeaders(consumed(accountLimit), consumed(ipLimit));
-
+  // otp-guard.SENDS.1, otp-guard.SENDS.3, otp-guard.ACCOUNT.5 — counted (and refused) in the OtpGuard objects.
   const code = generateOTP();
-  await storeOTP(env.OAUTH_KV, accountRef, code);
-  await incrementRateLimit(env.OAUTH_KV, accountRef);
-  await incrementIpRateLimit(env.OAUTH_KV, ip);
+  const gate = await beginSend(env, { accountRef, ip: clientIp(request), kind: "send", code });
+  if (!gate.ok) return withCors(gate.response, request);
+  const limitHeaders = gate.headers;
 
   try {
     const apiBase = env.INTERNAL_API_BASE_URL.replace(/\/$/, "");

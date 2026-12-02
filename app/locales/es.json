@@ -148,6 +148,7 @@
   "err.otp_expired": "El código venció o no existe. Pide uno nuevo.",
   "err.otp_too_many": "Demasiados intentos. Pide un código nuevo.",
   "err.otp_invalid": "Código incorrecto. Te quedan {{remaining}} intentos.",
+  "err.otp_locked": "Demasiados códigos incorrectos. Por tu seguridad, el inicio de sesión está en pausa. Vuelve a intentarlo en {{minutes}} minutos.",
   "err.reviewer_not_configured": "El acceso de revisión no está configurado",
   "err.too_many_attempts": "Demasiados intentos. Inténtalo más tarde.",
   "err.reviewer_invalid": "Credenciales de revisión no válidas",

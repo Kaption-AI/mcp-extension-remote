@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  checkIpRateLimit,
-  checkRateLimit,
   constantTimeTokenEqual,
   createVerifyTicket,
   decryptLoginHint,
@@ -16,11 +14,7 @@ import {
   revokeExtensionSession,
   sanitizeForLog,
   storeExtensionSession,
-  storeOTP,
   validateExtensionSession,
-  verifyOTP,
-  incrementIpRateLimit,
-  incrementRateLimit,
 } from "./otp";
 
 const TEST_PHONE = "5491155551234";
@@ -168,70 +162,6 @@ describe("OTP KV operations", () => {
   beforeEach(async () => {
     kv = createMockKV();
     accountRef = (await deriveAccountRef(TEST_PHONE, PHONE_REF_SECRET))!;
-  });
-
-  describe("rate limiting", () => {
-    it("allows the first request", async () => {
-      expect(await checkRateLimit(kv, accountRef)).toBe(true);
-    });
-
-    it("blocks the 51st request", async () => {
-      for (let i = 0; i < 50; i++) {
-        await incrementRateLimit(kv, accountRef);
-      }
-      expect(await checkRateLimit(kv, accountRef)).toBe(false);
-    });
-
-    it("stores rate-limit keys by accountRef instead of phone", async () => {
-      await incrementRateLimit(kv, accountRef);
-      const key = Array.from(kv.__store.keys())[0];
-      expect(key).toBe(`rate:otp-send:${accountRef}`);
-      expect(key).not.toContain(TEST_PHONE);
-    });
-  });
-
-  describe("IP rate limiting", () => {
-    it("allows the first request", async () => {
-      expect(await checkIpRateLimit(kv, "1.2.3.4")).toBe(true);
-    });
-
-    it("blocks after 100 requests", async () => {
-      for (let i = 0; i < 100; i++) {
-        await incrementIpRateLimit(kv, "1.2.3.4");
-      }
-      expect(await checkIpRateLimit(kv, "1.2.3.4")).toBe(false);
-    });
-  });
-
-  describe("storeOTP + verifyOTP", () => {
-    it("verifies the correct code", async () => {
-      await storeOTP(kv, accountRef, "123456");
-      expect(await verifyOTP(kv, accountRef, "123456")).toEqual({ valid: true });
-    });
-
-    it("rejects the wrong code", async () => {
-      await storeOTP(kv, accountRef, "123456");
-      const result = await verifyOTP(kv, accountRef, "654321");
-      expect(result.valid).toBe(false);
-      expect(result.error).toContain("Invalid code");
-    });
-
-    it("deletes OTP after successful verification", async () => {
-      await storeOTP(kv, accountRef, "123456");
-      await verifyOTP(kv, accountRef, "123456");
-      expect(await verifyOTP(kv, accountRef, "123456")).toEqual({
-        valid: false,
-        error: "OTP expired or not found. Request a new code.",
-        code: "otp_expired",
-      });
-    });
-
-    it("stores OTP keys by accountRef instead of phone", async () => {
-      await storeOTP(kv, accountRef, "123456");
-      const key = Array.from(kv.__store.keys())[0];
-      expect(key).toBe(`otp:${accountRef}`);
-      expect(key).not.toContain(TEST_PHONE);
-    });
   });
 
   describe("extension sessions", () => {
