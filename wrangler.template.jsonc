@@ -53,6 +53,12 @@
       {
         "name": "OTP_GUARD",
         "class_name": "OtpGuard"
+      },
+      // api-mode.STORE.1 (Kaption-AI monorepo features/mcp/api-mode.feature.yaml) — API keys (hashes only), their rate
+      // windows and the audit log of their calls, one object per account.
+      {
+        "name": "API_KEYS",
+        "class_name": "ApiKeys"
       }
     ]
   },
@@ -85,6 +91,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["OtpGuard"]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["ApiKeys"]
     }
   ],
 
@@ -113,6 +123,10 @@
     // disabled-account answer; "*" = everyone, empty = nobody. Widen together with rest-api's DISABLED_FULL_GATING_PHONES.
     // Launch 2026-11-06 (owner go): every account. Rollback: set back to "17373427172,17374202658" and merge.
     "DISABLED_FULL_GATING_PHONES": "*",
+    // api-mode.FLAG.1 (Kaption-AI monorepo features/mcp/api-mode.feature.yaml) — phones that can create API keys and
+    // call tools with them ("*" = everyone; empty = nobody: every API-mode route answers 404/403). Owner test first.
+    // Rollback: "" and merge (existing keys then stop working at once; nothing else changes).
+    "API_MODE_PHONES": "17374202658,17373427172",
     // mcp-usage-ledger.SINGLE.15 (monorepo) — no longer read: every account's calls are counted in its ledger, and who is
     // held to the weekly number is rest-api's decision (its /__internal/mcp-ledger/plan answer). Kept only so a rollback
     // to the previous relay finds it as it was.

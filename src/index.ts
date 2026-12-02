@@ -67,6 +67,7 @@ import {
   validateJwt,
 } from "./otp";
 import { accountGuard } from "./otp-guard";
+import { registerApiModeRoutes } from "./api-mode";
 import type { Env } from "./types";
 import { accountRefsForPhone } from "./phone-alias";
 import {
@@ -106,6 +107,8 @@ export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
 export { MediaFiles } from "./media-links";
 // otp-guard.STORE.1 — sign-in codes and their counts.
 export { OtpGuard } from "./otp-guard-do";
+// api-mode.STORE.1 — API keys, their rate windows and audit log (one object per account).
+export { ApiKeys } from "./api-keys-do";
 // mcp.CLOUD_RELAY.18 — service-binding-only entrypoint for other Kaption workers (no route reaches it)
 export { InternalRelay } from "./internal-relay";
 
@@ -178,6 +181,10 @@ const OUTER_ROUTE_METHODS: { pattern: RegExp; allow: string }[] = [
   { pattern: /^\/ext\/connect-code\/(start|status)$/, allow: "POST, OPTIONS" },
   { pattern: /^\/ext\/connections$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/connections\/[^/]+$/, allow: "DELETE, OPTIONS" },
+  { pattern: /^\/ext\/api-keys(\/audit)?$/, allow: "GET, POST, OPTIONS" },
+  { pattern: /^\/ext\/api-keys\/[^/]+$/, allow: "DELETE, OPTIONS" },
+  { pattern: /^\/api\/v1\/tools$/, allow: "GET" },
+  { pattern: /^\/api\/v1\/tools\/[^/]+$/, allow: "POST" },
   { pattern: /^\/ext\/usage$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/usage\/local$/, allow: "POST, OPTIONS" },
   { pattern: /^\/admin\/usage$/, allow: "GET" },
@@ -491,6 +498,9 @@ outerApp.delete("/ext/connections/:grantId", async (c) => {
     return problem({ status: 500, code: "internal_error", detail: "Could not disconnect", headers: CONNECTIONS_CORS, extra: { error: "Could not disconnect" } });
   }
 });
+
+// api-mode — API keys (managed with the extension's JWT) and the tools they call.
+registerApiModeRoutes(outerApp);
 
 // ─── Claude and ChatGPT usage (spec mcp-usage-accounting) ─────────────
 
@@ -1491,6 +1501,10 @@ function createRouter(nextHandler: WorkerHandler) {
       return outerApp.fetch(request, env, ctx);
     }
     if (url.pathname.startsWith("/ext/connect-code/")) {
+      return outerApp.fetch(request, env, ctx);
+    }
+    // api-mode.CALL.1, KEYS.1 — API keys and the tools they call (Kaption-AI monorepo features/mcp/api-mode.feature.yaml).
+    if (url.pathname === "/ext/api-keys" || url.pathname.startsWith("/ext/api-keys/") || url.pathname.startsWith("/api/v1/")) {
       return outerApp.fetch(request, env, ctx);
     }
     // mcp-connect-flow.SETUP_ID.1-2, SETUP_CLAIM.1-5
