@@ -148,6 +148,7 @@
   "err.otp_expired": "Código expirado ou não encontrado. Peça um novo código.",
   "err.otp_too_many": "Tentativas demais. Peça um novo código.",
   "err.otp_invalid": "Código inválido. Restam {{remaining}} tentativas.",
+  "err.otp_locked": "Muitos códigos incorretos. Para sua segurança, o login está pausado. Tente novamente em {{minutes}} minutos.",
   "err.reviewer_not_configured": "O acesso de revisor não está configurado",
   "err.too_many_attempts": "Tentativas demais. Tente mais tarde.",
   "err.reviewer_invalid": "Credenciais de revisor inválidas",

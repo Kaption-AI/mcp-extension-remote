@@ -148,6 +148,7 @@
   "err.otp_expired": "Codice scaduto o non trovato. Richiedi un nuovo codice.",
   "err.otp_too_many": "Troppi tentativi. Richiedi un nuovo codice.",
   "err.otp_invalid": "Codice non valido. Tentativi rimasti: {{remaining}}.",
+  "err.otp_locked": "Troppi codici errati. Per la tua sicurezza, l'accesso è in pausa. Riprova tra {{minutes}} minuti.",
   "err.reviewer_not_configured": "L'accesso per i revisori non è configurato",
   "err.too_many_attempts": "Troppi tentativi. Riprova più tardi.",
   "err.reviewer_invalid": "Credenziali del revisore non valide",

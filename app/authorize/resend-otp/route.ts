@@ -5,29 +5,19 @@
  * generates a NEW OTP (replacing the old one), sends it via WhatsApp, and returns
  * a fresh verifyTicket.
  *
- * Rate limited: max 3 resends per 10 minutes per account (on top of global limits).
+ * Rate limited: otp-guard.SENDS.1-2 — counts toward the account's hourly codes (shared with send-otp on both flows)
+ * and its own 3 per 10 minutes; otp-guard.ACCOUNT.5 — nothing is sent while the account is locked.
  *
  * Security: [M7] CSRF, [M1] rate limiting, [H1] no key leaks, [L2] sanitized logging.
  */
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ResendOTPSchema } from "@/src/schemas";
-import {
-  createVerifyTicket,
-  deriveAccountRef,
-  generateOTP,
-  otpResendLimit,
-  otpIpLimit,
-  incrementResendRateLimit,
-  incrementIpRateLimit,
-  readVerifyTicket,
-  storeOTP,
-  sanitizeForLog,
-} from "@/src/otp";
+import { createVerifyTicket, deriveAccountRef, generateOTP, readVerifyTicket, sanitizeForLog } from "@/src/otp";
+import { beginSend, clientIp } from "@/src/otp-routes";
 import type { Env } from "@/src/types";
-import { errorBody, jsonError } from "@/app/i18n";
+import { jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
-import { consumed, rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
 
 export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type");
@@ -66,28 +56,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("Invalid session", { status: 400, code: "invalid_session" });
   }
 
-  // IP rate limiting
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const ipLimit = await otpIpLimit(env.OAUTH_KV, ip);
-  if (ipLimit.remaining <= 0) {
-    const message = "Too many requests. Try again later.";
-    return tooManyRequests(ipLimit, message, { extra: errorBody(message) });
-  }
-
-  // Resend-specific rate limit (3 per 10 min)
-  const resendLimit = await otpResendLimit(env.OAUTH_KV, accountRef);
-  if (resendLimit.remaining <= 0) {
-    const message = "Too many resend attempts. Please wait a few minutes.";
-    return tooManyRequests(resendLimit, message, { extra: errorBody(message) });
-  }
-  // Both limits count this request from here on.
-  const headers = rateLimitHeaders(consumed(resendLimit), consumed(ipLimit));
-
-  // Generate new OTP (replaces old one in KV)
+  // otp-guard.SENDS.1-3 — the new code replaces the old one; counted against the account's hourly codes too.
   const code = generateOTP();
-  await storeOTP(env.OAUTH_KV, accountRef, code);
-  await incrementResendRateLimit(env.OAUTH_KV, accountRef);
-  await incrementIpRateLimit(env.OAUTH_KV, ip);
+  const gate = await beginSend(env, { accountRef, ip: clientIp(request), kind: "resend", code });
+  if (!gate.ok) return gate.response;
+  const headers = gate.headers;
 
   // Send via WhatsApp
   try {

@@ -14,6 +14,8 @@ import {
   writeSlidingCounter,
 } from "./rate-limit";
 import { deprecationHeaders, ensureProblemJson, problem, withDeprecation } from "./problem";
+import { OTP_LIMITS } from "./otp-guard";
+import { fakeOtpGuardNamespace } from "./test-support/fake-otp-guard";
 
 const state = vi.hoisted(() => ({ env: {} as any }));
 
@@ -113,6 +115,7 @@ describe("OTP send limits on /authorize/send-otp", () => {
     const { kv } = memoryKv();
     state.env = {
       OAUTH_KV: kv,
+      OTP_GUARD: fakeOtpGuardNamespace(),
       PHONE_REF_SECRET: "phone-ref-secret",
       EPHEMERAL_STATE_SECRET: "ephemeral-state-secret",
       INTERNAL_API_BASE_URL: "https://api.example.test",
@@ -124,16 +127,23 @@ describe("OTP send limits on /authorize/send-otp", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     const response = await sendOtp(post("/authorize/send-otp", { phone: "15555550123", oauthReqInfo: "signed" }));
     expect(response.status).toBe(200);
-    expect(response.headers.get("ratelimit-limit")).toBe("50");
-    expect(response.headers.get("ratelimit-remaining")).toBe("49");
+    // otp-guard.SENDS.1, otp-guard.SENDS.4
+    expect(response.headers.get("ratelimit-limit")).toBe("5");
+    expect(response.headers.get("ratelimit-remaining")).toBe("4");
     expect(response.headers.get("ratelimit-reset")).toBe("3600");
-    expect(response.headers.get("ratelimit-policy")).toBe("50;w=3600, 100;w=3600");
+    expect(response.headers.get("ratelimit-policy")).toBe("5;w=3600, 100;w=3600");
     expect(await response.json()).toMatchObject({ ok: true });
   });
 
   it("an address over its hourly allowance gets 429 + Retry-After, and the page still gets its message", async () => {
-    const windowStart = Date.now() - 600_000;
-    await state.env.OAUTH_KV.put("rate:otp-ip:192.0.2.10", JSON.stringify({ count: 100, windowStart }));
+    // otp-guard.SENDS.3 — 100 codes from this address, the first ten minutes ago.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now - 600_000);
+    const ip = state.env.OTP_GUARD.object("ip:192.0.2.10");
+    await ip.take(OTP_LIMITS.ipSends);
+    clock.mockReturnValue(now);
+    for (let i = 0; i < 99; i++) await ip.take(OTP_LIMITS.ipSends);
+    clock.mockRestore();
     const response = await sendOtp(post("/authorize/send-otp", { phone: "15555550123", oauthReqInfo: "signed" }));
     expect(response.status).toBe(429);
     expect(response.headers.get("content-type")).toBe("application/problem+json");

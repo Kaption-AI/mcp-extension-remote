@@ -148,6 +148,7 @@
   "err.otp_expired": "OTP expired or not found. Request a new code.",
   "err.otp_too_many": "Too many attempts. Request a new code.",
   "err.otp_invalid": "Invalid code. {{remaining}} attempts remaining.",
+  "err.otp_locked": "Too many wrong codes. For your security, sign-in is paused. Try again in {{minutes}} minutes.",
   "err.reviewer_not_configured": "Reviewer access is not configured",
   "err.too_many_attempts": "Too many attempts. Try again later.",
   "err.reviewer_invalid": "Invalid reviewer credentials",

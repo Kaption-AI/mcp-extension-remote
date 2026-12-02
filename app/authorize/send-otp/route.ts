@@ -6,21 +6,11 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { SendOTPSchema } from "@/src/schemas";
-import {
-  createVerifyTicket,
-  deriveAccountRef,
-  generateOTP,
-  otpSendLimit,
-  otpIpLimit,
-  incrementRateLimit,
-  incrementIpRateLimit,
-  storeOTP,
-  sanitizeForLog,
-} from "@/src/otp";
+import { createVerifyTicket, deriveAccountRef, generateOTP, sanitizeForLog } from "@/src/otp";
+import { beginSend, clientIp } from "@/src/otp-routes";
 import type { Env } from "@/src/types";
-import { errorBody, jsonError } from "@/app/i18n";
+import { jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
-import { consumed, rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
 import { audit, gateSignIn } from "@/src/another-app";
 
 export async function POST(request: Request): Promise<Response> {
@@ -78,28 +68,11 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ ok: true, reviewPasswordRequired: true });
   }
 
-  // [M1] IP-based rate limiting
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const ipLimit = await otpIpLimit(env.OAUTH_KV, ip);
-  if (ipLimit.remaining <= 0) {
-    const message = "Too many requests. Try again later.";
-    return tooManyRequests(ipLimit, message, { extra: errorBody(message) });
-  }
-
-  // Check hourly rate limit
-  const accountLimit = await otpSendLimit(env.OAUTH_KV, accountRef);
-  if (accountLimit.remaining <= 0) {
-    const message = "Too many OTP requests. Try again in an hour.";
-    return tooManyRequests(accountLimit, message, { extra: errorBody(message) });
-  }
-  // Both limits count this request from here on.
-  const headers = rateLimitHeaders(consumed(accountLimit), consumed(ipLimit));
-
-  // Generate and store OTP
+  // otp-guard.SENDS.1, otp-guard.SENDS.3, otp-guard.ACCOUNT.5 — [M1] counted (and refused) in the OtpGuard objects.
   const code = generateOTP();
-  await storeOTP(env.OAUTH_KV, accountRef, code);
-  await incrementRateLimit(env.OAUTH_KV, accountRef);
-  await incrementIpRateLimit(env.OAUTH_KV, ip);
+  const sendGate = await beginSend(env, { accountRef, ip: clientIp(request), kind: "send", code });
+  if (!sendGate.ok) return sendGate.response;
+  const headers = sendGate.headers;
 
   // Send OTP via rest-api → WhatsApp Cloud API
   try {
