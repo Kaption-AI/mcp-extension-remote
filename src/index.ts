@@ -98,7 +98,7 @@ import {
 import { rateLimitHeaders, tooManyRequests } from "./rate-limit";
 import { UNCOUNTED_TOOLS, withUsageHeaders } from "./weekly-usage";
 import { LANG_COOKIE, LANG_HEADER, getT, languageCookie, normalizeLanguage, readCookie, resolveLanguage } from "../app/i18n";
-import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupFromAuthorize } from "./setup-routes";
+import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupAuthorizeInfo } from "./setup-routes";
 
 // Re-export Durable Objects so the wrapper can re-export them for wrangler
 export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
@@ -1498,9 +1498,10 @@ function createRouter(nextHandler: WorkerHandler) {
       return outerApp.fetch(request, env, ctx);
     }
     // mcp-connect-flow.SETUP_SIGNIN.1 — the setup ID the app named in `resource`, read before it is made canonical.
-    const setupId = url.pathname === "/authorize" && request.method === "GET"
-      ? await setupFromAuthorize(url, env.EPHEMERAL_STATE_SECRET)
+    const setupInfo = url.pathname === "/authorize" && request.method === "GET"
+      ? await setupAuthorizeInfo(url, env.EPHEMERAL_STATE_SECRET)
       : null;
+    const setupId = setupInfo?.id ?? null;
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
     if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname === "/admin/otp-guard" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/internal/ledger/")) {
@@ -1568,7 +1569,12 @@ function createRouter(nextHandler: WorkerHandler) {
             newUrl.searchParams.set("_oauthReqInfo", signed);
             // mcp-connect-flow.SETUP_SIGNIN.1 — only the relay names the setup ID (from the signed-by-us ID in resource).
             newUrl.searchParams.delete("_setup");
+            newUrl.searchParams.delete("_ref");
             if (setupId) newUrl.searchParams.set("_setup", setupId);
+            // mcp-connect-flow.SETUP_ID.7-8 — the website's language becomes the page's (unless the app asked for one),
+            // and its install click id reaches the page's install links.
+            if (setupInfo?.lang && !newUrl.searchParams.get("lang")) newUrl.searchParams.set("lang", setupInfo.lang);
+            if (setupInfo?.ref) newUrl.searchParams.set("_ref", setupInfo.ref);
 
             // Look up phone hint stored by /sse?phone= (same IP)
             const ip = req.headers.get("cf-connecting-ip") || "unknown";

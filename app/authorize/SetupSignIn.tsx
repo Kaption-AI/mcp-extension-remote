@@ -10,10 +10,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../LanguageProvider";
 import CopyCode from "../CopyCode";
 import {
-  CHROME_STORE_URL,
-  DOWNLOAD_MAC_URL,
-  DOWNLOAD_WINDOWS_URL,
   EXTRA_EXTENSION_ID_KEY,
+  INSTALL_FLAG_KEY,
+  INSTALL_RELOADS_MAX,
   KAPTION_EXTENSION_IDS,
   NO_APP_AFTER_MS,
   POLL_MS,
@@ -21,7 +20,21 @@ import {
   SETUP_SHOW,
   SHOW_WAIT_MS,
   claimLink,
+  installLink,
+  primaryInstall,
+  type InstallTarget,
 } from "@/src/setup-id-links";
+
+/** SETUP_SIGNIN.11 — the install-and-return memory for this tab (how many reloads so far). */
+function readInstallFlag(): number {
+  try { return Number(window.sessionStorage.getItem(INSTALL_FLAG_KEY) || "0") || 0; } catch { return 0; }
+}
+function writeInstallFlag(value: number | null): void {
+  try {
+    if (value === null) window.sessionStorage.removeItem(INSTALL_FLAG_KEY);
+    else window.sessionStorage.setItem(INSTALL_FLAG_KEY, String(value));
+  } catch { /* storage blocked: the person presses the button themselves */ }
+}
 
 type Started = { attempt: string; code: string; app: string; expiresAt: number; maskedOwner: string | null };
 type Phase = "starting" | "ready" | "done" | "expired" | "error";
@@ -75,14 +88,17 @@ async function findExtension(): Promise<string | null> {
 export default function SetupSignIn({
   setupId,
   oauthReqInfo,
+  setupRef = null,
   fallback,
 }: {
   setupId: string;
   oauthReqInfo: string;
+  /** SETUP_ID.8 — the website's install click id, for the install links. */
+  setupRef?: string | null;
   /** SETUP_SIGNIN.5 — today's Kaption code field. */
   fallback: React.ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [phase, setPhase] = useState<Phase>("starting");
   const [started, setStarted] = useState<Started | null>(null);
   const [extension, setExtension] = useState<string | null>(null);
@@ -90,7 +106,14 @@ export default function SetupSignIn({
   const [noApp, setNoApp] = useState(false);
   const [extFailed, setExtFailed] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
+  // SETUP_SIGNIN.9 — whether the extension check finished (so a page with Kaption doesn't flash Install first).
+  const [looked, setLooked] = useState(false);
+  const [lead, setLead] = useState<InstallTarget>("chrome");
+  const [showOtherInstalls, setShowOtherInstalls] = useState(false);
   const blurred = useRef(false);
+  const autoAsked = useRef(false);
+
+  useEffect(() => { setLead(primaryInstall(navigator.userAgent)); }, []);
 
   // SETUP_SIGNIN.7 — one attempt for this opening.
   useEffect(() => {
@@ -114,9 +137,29 @@ export default function SetupSignIn({
         if (alive) setPhase("error");
       }
     })();
-    void findExtension().then((id) => { if (alive) setExtension(id); });
+    void findExtension().then((id) => { if (alive) { setExtension(id); setLooked(true); } });
     return () => { alive = false; };
   }, [setupId, oauthReqInfo]);
+
+  // SETUP_SIGNIN.11 — back on this tab after pressing an install button: a browser only lets a page talk to an
+  // extension installed before the page loaded, so look again and, if it still can't be reached, reload (a new
+  // attempt for the same setup ID) at most INSTALL_RELOADS_MAX times.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const reloads = readInstallFlag();
+      if (!reloads || extension) return;
+      void findExtension().then((id) => {
+        if (id) { setExtension(id); return; }
+        if (reloads <= INSTALL_RELOADS_MAX) {
+          writeInstallFlag(reloads + 1);
+          window.location.reload();
+        }
+      });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [extension]);
 
   // SETUP_SIGNIN.6 — every 2 seconds until Kaption approves; then back to the app with no further click.
   useEffect(() => {
@@ -177,6 +220,23 @@ export default function SetupSignIn({
     if (!answer || answer.ok !== true) setExtFailed(true);
   }, [extension, setupId, started]);
 
+  // SETUP_SIGNIN.11 — Kaption just installed from this page (reloaded to reach it): continue without another click;
+  // the person still approves in WhatsApp Web.
+  useEffect(() => {
+    if (!extension || !started || autoAsked.current || !readInstallFlag()) return;
+    autoAsked.current = true;
+    writeInstallFlag(null);
+    void askExtension();
+  }, [extension, started, askExtension]);
+
+  // SETUP_SIGNIN.11 — an install button: remember it in this tab so coming back finds the new extension.
+  const onInstallClick = useCallback(() => {
+    if (!readInstallFlag()) writeInstallFlag(1);
+  }, []);
+  const installLabel = (target: InstallTarget) =>
+    t(target === "chrome" ? "setup.install_chrome" : target === "edge" ? "setup.install_edge" : target === "mac" ? "setup.download_mac" : "setup.download_windows");
+  const others = (["chrome", "edge", "mac", "windows"] as InstallTarget[]).filter((target) => target !== lead);
+
   const app = started?.app ?? "Claude";
   const card = "bg-neutral-900 border border-neutral-800 rounded-xl p-8 max-w-[440px] w-full";
   const primary = "w-full py-3 rounded-lg border-none bg-green-500 text-neutral-950 font-semibold text-sm cursor-pointer hover:bg-green-600 disabled:opacity-50";
@@ -205,45 +265,78 @@ export default function SetupSignIn({
     );
   }
 
+  const waiting = asked && phase === "ready" && (
+    <p className="text-sm text-neutral-300 mt-4 flex items-center gap-2" role="status" data-testid="setup-waiting">
+      <span className="inline-block w-3 h-3 rounded-full border-2 border-green-500 border-t-transparent animate-spin" aria-hidden="true" />
+      {t(asked === "extension" ? "setup.waiting_extension" : "setup.waiting_app")}
+    </p>
+  );
+
+  // SETUP_SIGNIN.9 — the install links, the browser's own first (as a link, so no popup blocker and no new tab logic).
+  const installBlock = (
+    <section className="flex flex-col gap-2.5" data-testid="setup-install">
+      <h2 className="text-sm font-semibold text-neutral-100">{t("setup.install_heading")}</h2>
+      <a className={`${primary} text-center block`} href={installLink(lead, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${lead}`} onClick={onInstallClick}>
+        {installLabel(lead)}
+      </a>
+      <div className="grid grid-cols-3 gap-2">
+        {others.map((target) => (
+          <a key={target} className={`${secondary} text-xs px-2`} href={installLink(target, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${target}`} onClick={onInstallClick}>
+            {installLabel(target)}
+          </a>
+        ))}
+      </div>
+      <p className="text-xs text-neutral-400 leading-relaxed" data-testid="setup-install-after">{t("setup.install_after")}</p>
+    </section>
+  );
+
   return (
     <div className={card} data-testid="setup-signin">
-      <h1 className="text-xl mb-2 text-neutral-50">{t(noApp && asked === "desktop" && !extension ? "setup.install_title" : "setup.title")}</h1>
+      <h1 className="text-xl mb-2 text-neutral-50">{t("setup.v2_title", { app })}</h1>
       <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
-        {phase === "done" ? t("setup.done", { app }) : t("setup.body", { app })}
+        {phase === "done" ? t("setup.done", { app }) : t("setup.v2_body", { app })}
       </p>
       {started?.maskedOwner && <p className="text-xs text-neutral-500 -mt-4 mb-5" data-testid="setup-owner">{t("setup.owner", { masked: started.maskedOwner })}</p>}
 
-      <div className="flex flex-col gap-2.5">
-        {extension && (
-          <button type="button" className={primary} disabled={!started} data-testid="setup-open-extension" onClick={() => { void askExtension(); }}>
-            {t("setup.open_whatsapp_web")}
-          </button>
-        )}
-        <button type="button" className={extension ? secondary : primary} disabled={!started} data-testid="setup-open-app" onClick={openApp}>
-          {t("setup.open_app")}
-        </button>
-      </div>
-
-      {asked && phase === "ready" && (
-        <p className="text-sm text-neutral-300 mt-4 flex items-center gap-2" role="status" data-testid="setup-waiting">
-          <span className="inline-block w-3 h-3 rounded-full border-2 border-green-500 border-t-transparent animate-spin" aria-hidden="true" />
-          {t(asked === "extension" ? "setup.waiting_extension" : "setup.waiting_app")}
-        </p>
-      )}
-      {extFailed && <p className="text-[13px] text-red-500 mt-3" role="alert">{t("setup.extension_failed")}</p>}
-
-      {noApp && asked === "desktop" && (
-        // SETUP_SIGNIN.3 — the page stays open; the same Open Kaption works after the install.
-        <div className="mt-5 rounded-lg border border-neutral-800 bg-neutral-950 p-4" data-testid="setup-install">
-          <p className="text-sm text-neutral-200 mb-3">{t("setup.install_body")}</p>
-          <div className="flex gap-2">
-            <a className={secondary} href={DOWNLOAD_MAC_URL} target="_blank" rel="noopener noreferrer" data-testid="setup-download-mac">{t("setup.download_mac")}</a>
-            <a className={secondary} href={DOWNLOAD_WINDOWS_URL} target="_blank" rel="noopener noreferrer" data-testid="setup-download-windows">{t("setup.download_windows")}</a>
+      {extension ? (
+        // SETUP_SIGNIN.9 — Kaption answered in this browser: approving comes first, installing elsewhere stays one click away.
+        <>
+          <p className="text-xs text-green-400 mb-3" data-testid="setup-detected">{t("setup.detected")}</p>
+          <div className="flex flex-col gap-2.5">
+            <button type="button" className={primary} disabled={!started} data-testid="setup-open-extension" onClick={() => { void askExtension(); }}>
+              {t("setup.open_whatsapp_web")}
+            </button>
+            <button type="button" className={secondary} disabled={!started} data-testid="setup-open-app" onClick={openApp}>
+              {t("setup.open_app")}
+            </button>
           </div>
-          <a className="block text-xs text-neutral-500 hover:text-neutral-300 hover:underline mt-3" href={CHROME_STORE_URL} target="_blank" rel="noopener noreferrer" data-testid="setup-chrome">
-            {t("setup.chrome")}
-          </a>
-        </div>
+          {waiting}
+          {extFailed && <p className="text-[13px] text-red-500 mt-3" role="alert">{t("setup.extension_failed")}</p>}
+          <button type="button" className="block mx-auto mt-4 text-xs text-neutral-500 hover:text-neutral-300 hover:underline" data-testid="setup-other-installs" onClick={() => setShowOtherInstalls((v) => !v)}>
+            {t("setup.other_options")}
+          </button>
+          {showOtherInstalls && <div className="mt-3">{installBlock}</div>}
+        </>
+      ) : (
+        // SETUP_SIGNIN.9 — assume the visitor doesn't have Kaption yet: Install first, then "Already have Kaption?".
+        <>
+          {installBlock}
+          {looked && readInstallFlag() > 0 && (
+            <p className="text-xs text-neutral-300 mt-3" role="status" data-testid="setup-waiting-install">{t("setup.waiting_install")}</p>
+          )}
+          <section className="mt-6 pt-5 border-t border-neutral-800 flex flex-col gap-2.5" data-testid="setup-have">
+            <h2 className="text-sm font-semibold text-neutral-100">{t("setup.have_heading")}</h2>
+            <p className="text-xs text-neutral-400">{t("setup.have_body")}</p>
+            <button type="button" className={secondary} disabled={!started} data-testid="setup-open-app" onClick={openApp}>
+              {t("setup.open_app")}
+            </button>
+          </section>
+          {waiting}
+          {noApp && asked === "desktop" && (
+            // SETUP_SIGNIN.3 — Open Kaption did nothing: the app isn't there; the install links above stay.
+            <p className="text-[13px] text-neutral-300 mt-3" role="status" data-testid="setup-no-app">{t("setup.install_body")}</p>
+          )}
+        </>
       )}
 
       {started && (

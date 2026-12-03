@@ -12,6 +12,7 @@ import {
   LANG_STORAGE_KEY,
   getT,
   languageCookie,
+  languageDir,
   normalizeLanguage,
   readCookie,
   resolveLanguage,
@@ -67,6 +68,8 @@ export function LanguageProvider({
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    // mcp-relay-i18n.RTL.1 — a language chosen on the client (stored, browser) flips the direction too.
+    document.documentElement.dir = languageDir(lang);
   }, [lang]);
 
   const setLang = useCallback((code: string) => {

@@ -16,6 +16,7 @@
  * The ID alone grants nothing (SETUP_CLAIM.7): it is printed on a website button and stored in Claude's settings.
  */
 import { maskPhone, normalizeConnectCode } from "./connect-code";
+import { normalizeLanguage, type LanguageCode } from "../app/language";
 import { normalizeAndValidatePhone, openState, sealState } from "./otp";
 import { readSlidingCounter, slidingStatus, writeSlidingCounter, type LimitStatus } from "./rate-limit";
 
@@ -130,14 +131,45 @@ export function setupParamFrom(address: unknown): string | null {
   }
 }
 
-/** SETUP_ID.1 — the connector address for an ID. */
-export function setupConnectorUrl(origin: string, id: string): string {
-  return `${origin}/mcp?setup=${id}`;
+/**
+ * mcp-connect-flow.SETUP_ID.7-8 — what the website hands on with an ID: the visitor's page language and the website's
+ * install click id (install attribution). Both ride in the connector address, the only thing Claude keeps, so the
+ * sign-in page Claude opens later speaks that language and its install links carry that click.
+ */
+export interface SetupExtras {
+  lang?: string | null;
+  ref?: string | null;
+}
+
+const REF_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** SETUP_ID.8 — a click id is a UUID; anything else is dropped. */
+export function normalizeSetupRef(value: unknown): string | null {
+  return typeof value === "string" && REF_PATTERN.test(value) ? value.toLowerCase() : null;
+}
+
+/** SETUP_ID.7-8 — `lang` and `ref` from a setup-ID connector address, normalized. */
+export function setupExtrasFrom(address: unknown): { lang: LanguageCode | null; ref: string | null } {
+  if (typeof address !== "string") return { lang: null, ref: null };
+  try {
+    const url = new URL(address);
+    if (!url.searchParams.get("setup")) return { lang: null, ref: null };
+    return { lang: normalizeLanguage(url.searchParams.get("lang")), ref: normalizeSetupRef(url.searchParams.get("ref")) };
+  } catch {
+    return { lang: null, ref: null };
+  }
+}
+
+/** SETUP_ID.1, 7-8 — the connector address for an ID (with the website's language and click id when given). */
+export function setupConnectorUrl(origin: string, id: string, extras: SetupExtras = {}): string {
+  const lang = normalizeLanguage(extras.lang);
+  const ref = normalizeSetupRef(extras.ref);
+  return `${origin}/mcp?setup=${id}${lang ? `&lang=${encodeURIComponent(lang)}` : ""}${ref ? `&ref=${ref}` : ""}`;
 }
 
 /** SETUP_ID.1 — claude.ai's Add custom connector, filled in (the same link mcp-connect-flow.CLAUDE.3 builds). */
-export function setupClaudeUrl(origin: string, id: string): string {
-  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kaption&connectorUrl=${encodeURIComponent(setupConnectorUrl(origin, id))}`;
+export function setupClaudeUrl(origin: string, id: string, extras: SetupExtras = {}): string {
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kaption&connectorUrl=${encodeURIComponent(setupConnectorUrl(origin, id, extras))}`;
 }
 
 // ─── Gate (SETUP_FLAG.3) ─────────────────────────────────────────────────────────────────

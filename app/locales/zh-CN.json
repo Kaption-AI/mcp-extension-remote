@@ -194,5 +194,16 @@
   "setup.expired_title": "此设置链接已失效",
   "setup.expired_body": "它已过期或已被使用。请从你的 AI 应用中移除 Kaption，再从 kaptionai.com 重新添加，或使用 Kaption 代码。",
   "setup.error_title": "无法开始",
-  "setup.error_body": "请检查网络连接并重新加载此页面。"
+  "setup.error_body": "请检查网络连接并重新加载此页面。",
+  "setup.v2_title": "将 {{app}} 连接到你的 WhatsApp",
+  "setup.v2_body": "Kaption 负责将 {{app}} 连接到你的 WhatsApp。把它添加到这台电脑，此页面会自动完成设置。",
+  "setup.install_heading": "1. 安装 Kaption",
+  "setup.install_chrome": "添加到 Chrome",
+  "setup.install_edge": "添加到 Edge",
+  "setup.install_after": "安装后，打开 WhatsApp Web（或 Kaption 应用）并保持此页面打开。设置会自动继续。",
+  "setup.have_heading": "2. 已经有 Kaption？",
+  "setup.have_body": "在 Kaption 中批准即可完成。无需输入任何内容。",
+  "setup.detected": "此浏览器中已安装 Kaption。",
+  "setup.waiting_install": "正在等待 Kaption… 此页面会自动检测到安装。",
+  "setup.other_options": "其他安装方式"
 }

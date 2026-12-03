@@ -194,5 +194,16 @@
   "setup.expired_title": "Dieser Einrichtungslink funktioniert nicht mehr",
   "setup.expired_body": "Er ist abgelaufen oder wurde schon benutzt. Entferne Kaption aus deiner KI-App und füge es über kaptionai.com neu hinzu, oder nutze einen Kaption-Code.",
   "setup.error_title": "Start nicht möglich",
-  "setup.error_body": "Prüfe deine Verbindung und lade diese Seite neu."
+  "setup.error_body": "Prüfe deine Verbindung und lade diese Seite neu.",
+  "setup.v2_title": "Verbinde {{app}} mit deinem WhatsApp",
+  "setup.v2_body": "Kaption verbindet {{app}} mit deinem WhatsApp. Füge es diesem Computer hinzu, und diese Seite schließt die Einrichtung von selbst ab.",
+  "setup.install_heading": "1. Installiere Kaption",
+  "setup.install_chrome": "Zu Chrome hinzufügen",
+  "setup.install_edge": "Zu Edge hinzufügen",
+  "setup.install_after": "Öffne nach der Installation WhatsApp Web (oder die Kaption-App) und lass diese Seite offen. Die Einrichtung geht von selbst weiter.",
+  "setup.have_heading": "2. Du hast Kaption schon?",
+  "setup.have_body": "Bestätige in Kaption, fertig. Nichts einzutippen.",
+  "setup.detected": "Kaption ist in diesem Browser installiert.",
+  "setup.waiting_install": "Warte auf Kaption … Diese Seite erkennt die Installation von selbst.",
+  "setup.other_options": "Andere Installationswege"
 }

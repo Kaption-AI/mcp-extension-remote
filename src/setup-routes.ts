@@ -26,11 +26,13 @@ import {
   setupClaudeUrl,
   setupConnectorUrl,
   setupOwner,
+  setupExtrasFrom,
   setupParamFrom,
   takeMint,
   wrongLimit,
   type ClaimVia,
   type SetupDeps,
+  type SetupExtras,
 } from "./setup-id";
 
 export function setupDeps(env: Pick<Env, "OAUTH_KV" | "EPHEMERAL_STATE_SECRET">): SetupDeps {
@@ -75,15 +77,17 @@ function parseVia(value: unknown): ClaimVia {
 export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: URL) => string): void {
   type Minted =
     | { limited: LimitStatus }
-    | { limited?: undefined; info: Awaited<ReturnType<typeof mintSetupId>>; status: LimitStatus; base: string };
-  async function mint(c: { env: Env; req: { header: (n: string) => string | undefined; url: string } }, via: "redirect" | "api"): Promise<Minted> {
+    | { limited?: undefined; info: Awaited<ReturnType<typeof mintSetupId>>; status: LimitStatus; base: string; extras: SetupExtras };
+  async function mint(c: { env: Env; req: { header: (n: string) => string | undefined; url: string } }, via: "redirect" | "api", given: SetupExtras = {}): Promise<Minted> {
     const ip = c.req.header("cf-connecting-ip") || "unknown";
     const limit = await takeMint(c.env.OAUTH_KV, ip);
     if (!limit.allowed) return { limited: limit.status };
     const url = new URL(c.req.url);
     const info = await mintSetupId(c.env.EPHEMERAL_STATE_SECRET, { preview: url.searchParams.get("preview") === "1" });
     logSetup("created", via);
-    return { info, status: limit.status, base: origin(url) };
+    // SETUP_ID.7-8 — the website's page language and install click id (query on the link; body or query on the API).
+    const extras: SetupExtras = { lang: given.lang ?? url.searchParams.get("lang"), ref: given.ref ?? url.searchParams.get("ref") };
+    return { info, status: limit.status, base: origin(url), extras };
   }
 
   // SETUP_ID.1 — a plain link on the website: no script, no popup blocker, no CORS.
@@ -95,7 +99,7 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
     return new Response(null, {
       status: 302,
       headers: {
-        Location: setupClaudeUrl(made.base, made.info.id),
+        Location: setupClaudeUrl(made.base, made.info.id, made.extras),
         "Cache-Control": "no-store",
         "X-Robots-Tag": "noindex",
         ...rateLimitHeaders(made.status),
@@ -107,15 +111,24 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
   // SETUP_ID.2 — for a website that builds the claude.ai link itself.
   app.post("/setup", async (c) => {
     const cors = websiteCors(c.req.header("Origin"));
-    const made = await mint(c, "api");
+    let given: SetupExtras = {};
+    try {
+      const parsed = (await c.req.raw.clone().json()) as { lang?: unknown; ref?: unknown } | null;
+      if (parsed && typeof parsed === "object") {
+        given = { lang: typeof parsed.lang === "string" ? parsed.lang : undefined, ref: typeof parsed.ref === "string" ? parsed.ref : undefined };
+      }
+    } catch {
+      // No body, or not JSON: the query (if any) decides.
+    }
+    const made = await mint(c, "api", given);
     if (made.limited) {
       return tooManyRequests(made.limited, "Too many setup links from this network. Try again in a few minutes.", { headers: cors });
     }
     return c.json(
       {
         id: made.info.id,
-        connectorUrl: setupConnectorUrl(made.base, made.info.id),
-        claudeUrl: setupClaudeUrl(made.base, made.info.id),
+        connectorUrl: setupConnectorUrl(made.base, made.info.id, made.extras),
+        claudeUrl: setupClaudeUrl(made.base, made.info.id, made.extras),
         expiresAt: made.info.expiresAt,
       },
       200,
@@ -199,10 +212,18 @@ export function isSetupRoute(pathname: string): boolean {
  * signed it. Read before `resource` is made canonical (which drops the query).
  */
 export async function setupFromAuthorize(url: URL, secret: string): Promise<string | null> {
+  return (await setupAuthorizeInfo(url, secret))?.id ?? null;
+}
+
+/** SETUP_SIGNIN.1, SETUP_ID.7-8 — the signed setup ID in `resource`, with the language and click id its address carries. */
+export async function setupAuthorizeInfo(
+  url: URL,
+  secret: string,
+): Promise<{ id: string; lang: string | null; ref: string | null } | null> {
   for (const value of url.searchParams.getAll("resource")) {
     const raw = setupParamFrom(value);
     const info = raw ? await readSetupId(secret, raw) : null;
-    if (info) return info.id;
+    if (info) return { id: info.id, ...setupExtrasFrom(value) };
   }
   return null;
 }

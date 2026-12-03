@@ -194,5 +194,16 @@
   "setup.expired_title": "Bu kurulum bağlantısı artık çalışmıyor",
   "setup.expired_body": "Süresi doldu ya da zaten kullanıldı. Kaption’ı yapay zekâ uygulamanızdan kaldırıp kaptionai.com’dan yeniden ekleyin ya da bir Kaption kodu kullanın.",
   "setup.error_title": "Başlatılamadı",
-  "setup.error_body": "Bağlantınızı kontrol edip bu sayfayı yenileyin."
+  "setup.error_body": "Bağlantınızı kontrol edip bu sayfayı yenileyin.",
+  "setup.v2_title": "{{app}} uygulamasını WhatsApp’ınıza bağlayın",
+  "setup.v2_body": "{{app}} uygulamasını WhatsApp’ınıza bağlayan Kaption’dır. Kaption’ı bu bilgisayara ekleyin, bu sayfa kurulumu kendiliğinden tamamlar.",
+  "setup.install_heading": "1. Kaption’ı yükleyin",
+  "setup.install_chrome": "Chrome’a ekle",
+  "setup.install_edge": "Edge’e ekle",
+  "setup.install_after": "Yükledikten sonra WhatsApp Web’i (veya Kaption uygulamasını) açın ve bu sayfayı açık tutun. Kurulum kendiliğinden devam eder.",
+  "setup.have_heading": "2. Kaption zaten var mı?",
+  "setup.have_body": "Kaption’da onaylayın, hepsi bu. Yazacak bir şey yok.",
+  "setup.detected": "Kaption bu tarayıcıda yüklü.",
+  "setup.waiting_install": "Kaption bekleniyor… Bu sayfa yüklemeyi kendiliğinden fark eder.",
+  "setup.other_options": "Diğer yükleme yolları"
 }

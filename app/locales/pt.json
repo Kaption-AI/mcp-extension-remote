@@ -194,5 +194,16 @@
   "setup.expired_title": "Este link de configuração não funciona mais",
   "setup.expired_body": "Ele expirou ou já foi usado. Remova o Kaption do seu app de IA e adicione de novo pelo kaptionai.com, ou use um código do Kaption.",
   "setup.error_title": "Não foi possível iniciar",
-  "setup.error_body": "Verifique sua conexão e recarregue esta página."
+  "setup.error_body": "Verifique sua conexão e recarregue esta página.",
+  "setup.v2_title": "Conecte o {{app}} ao seu WhatsApp",
+  "setup.v2_body": "O Kaption é o que liga o {{app}} ao seu WhatsApp. Adicione-o a este computador e esta página conclui a configuração sozinha.",
+  "setup.install_heading": "1. Instale o Kaption",
+  "setup.install_chrome": "Adicionar ao Chrome",
+  "setup.install_edge": "Adicionar ao Edge",
+  "setup.install_after": "Depois de instalar, abra o WhatsApp Web (ou o app do Kaption) e deixe esta página aberta. A configuração continua sozinha.",
+  "setup.have_heading": "2. Já tem o Kaption?",
+  "setup.have_body": "Aprove no Kaption e pronto. Nada para digitar.",
+  "setup.detected": "O Kaption está instalado neste navegador.",
+  "setup.waiting_install": "Aguardando o Kaption… Esta página percebe a instalação sozinha.",
+  "setup.other_options": "Outras formas de instalar"
 }

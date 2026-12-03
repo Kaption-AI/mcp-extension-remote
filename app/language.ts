@@ -13,11 +13,24 @@ export const LANGUAGES = [
   { code: "zh-CN", label: "简体中文" },
   { code: "zh-TW", label: "繁體中文" },
   { code: "ja", label: "日本語" },
+  // mcp-relay-i18n.LANG.1 — the extension's newer UI languages (Kaption 0.99.28+ / 0.99.29+).
+  { code: "ru", label: "Русский" },
+  { code: "id", label: "Bahasa Indonesia" },
+  { code: "ms", label: "Bahasa Melayu" },
+  { code: "he", label: "עברית" },
+  { code: "ar", label: "العربية" },
 ] as const;
 
 export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
 export const DEFAULT_LANGUAGE: LanguageCode = "en";
+
+/** mcp-relay-i18n.RTL.1 — the languages written right to left; their pages render with dir="rtl". */
+export const RTL_LANGUAGES: ReadonlySet<string> = new Set(["he", "ar"]);
+
+export function languageDir(lang: string): "rtl" | "ltr" {
+  return RTL_LANGUAGES.has(lang) ? "rtl" : "ltr";
+}
 
 /** The cookie /connect sets from `?lang=`: path /, SameSite=Lax, a year. Not HttpOnly — it's only a preference. */
 export const LANG_COOKIE = "kaption_lang";
@@ -37,7 +50,9 @@ export function normalizeLanguage(input: unknown): LanguageCode | null {
   if (typeof input !== "string") return null;
   const tag = input.trim().replace(/_/g, "-").toLowerCase();
   if (!tag || tag.length > 35 || !/^[a-z]{2,3}(-[a-z0-9]{1,8})*$/.test(tag)) return null;
-  const [base, ...rest] = tag.split("-");
+  const [rawBase, ...rest] = tag.split("-");
+  // mcp-relay-i18n.LANG.2 — "iw" is the old code for Hebrew (still sent by some browsers and Android); "in" for Indonesian.
+  const base = rawBase === "iw" ? "he" : rawBase === "in" ? "id" : rawBase;
   if (base === "zh") {
     if (rest.includes("hant") || rest.some((p) => p === "tw" || p === "hk" || p === "mo")) return "zh-TW";
     return "zh-CN";
