@@ -4,7 +4,7 @@
   "app_info": {
     "display_name": "Kaption AI",
     "subtitle": "WhatsApp chats, audio & calls",
-    "description": "A personal MCP for WhatsApp, with voice-note and call transcripts. Search and summarize your chats, read what was said in voice notes and calls, organize chats, labels, reminders and scheduled messages, and send messages from your own number after you confirm them.",
+    "description": "A personal MCP for WhatsApp, with voice-note and call transcripts. Search and summarize your chats, read what was said in voice notes and calls, organize chats, labels, reminders and scheduled messages, and send messages from your own number one chat at a time, paced and capped per hour, only to people who have already written to you.",
     "category": "PRODUCTIVITY"
   },
   "tools": {
@@ -323,65 +323,49 @@
   },
   "test_cases": [
     {
-      "description": "Triage unread WhatsApp conversations without changing their read state.",
-      "user_prompt": "Show my unread WhatsApp conversations and summarize which ones need a reply.",
+      "description": "List recent chats",
+      "user_prompt": "@Kaption AI List my 3 most recent WhatsApp chats, with the last message of each.",
       "file_attachment_urls": null,
       "tools_triggered": "query",
-      "expected_output": "Returns unread, non-locked sample conversations with concise context and does not mark them as read or send messages.",
+      "expected_output": "Lists Review Contact, Review Project Alpha and Review Archive Fixture with each chat's latest message and date. Nothing is sent and read state is not changed.",
       "expected_output_url": null
     },
     {
-      "description": "Generate a summary for a selected sample conversation.",
-      "user_prompt": "Summarize my conversation with Review Project Alpha and list the open decisions.",
-      "file_attachment_urls": null,
-      "tools_triggered": "query, summarize_conversation",
-      "expected_output": "Finds the exact sample conversation and returns a concise summary with its outstanding decisions.",
-      "expected_output_url": null
-    },
-    {
-      "description": "Find transcribed voice notes about a known synthetic topic.",
-      "user_prompt": "Find the transcribed voice notes about the sample delivery date.",
+      "description": "Find a voice-note transcript",
+      "user_prompt": "@Kaption AI Find the transcribed voice notes about the sample delivery date.",
       "file_attachment_urls": null,
       "tools_triggered": "query",
-      "expected_output": "Returns matching transcription text and identifies the source sample conversation without downloading unrelated media.",
+      "expected_output": "Finds the voice note in Review Project Alpha and returns its transcript (sample delivery Friday November 20, packaging review November 18), naming the chat it came from.",
       "expected_output_url": null
     },
     {
-      "description": "Compare activity and response times for the review account.",
-      "user_prompt": "Show my busiest WhatsApp chats in the last 30 days and compare their response times.",
-      "file_attachment_urls": null,
-      "tools_triggered": "get_analytics",
-      "expected_output": "Returns a bounded ranking and response-time comparison for the requested period using only the synthetic review data.",
-      "expected_output_url": null
+      "description": "Summarize a group chat",
+      "user_prompt": "@Kaption AI Summarize my Review Project Alpha group chat: key decisions, dates and open items.",
+      "file_attachment_urls": [],
+      "tools_triggered": "summarize_conversation",
+      "expected_output": "Summarizes the Review Project Alpha group: design freeze November 10, packaging review November 18, sample delivery Friday November 20, the $2,400 budget estimate and the decisions still open. Nothing is sent or changed.",
+      "expected_output_url": ""
     },
     {
-      "description": "Find and archive one explicitly named synthetic chat.",
-      "user_prompt": "Find the chat named Review Archive Fixture, then archive it.",
-      "file_attachment_urls": null,
-      "tools_triggered": "query, manage_chat",
-      "expected_output": "Resolves the exact sample chat, requests confirmation for the write, and reports that only the selected chat was archived.",
-      "expected_output_url": null
+      "description": "Archive a chat",
+      "user_prompt": "@Kaption AI Archive my Review Archive Fixture chat.",
+      "file_attachment_urls": [],
+      "tools_triggered": "manage_chat",
+      "expected_output": "After ChatGPT's own approval prompt for this write, archives the Review Archive Fixture group and confirms it. No messages are deleted; the reviewer can ask to unarchive it the same way.",
+      "expected_output_url": ""
     },
     {
-      "description": "Read the review account's reminders without changing them.",
-      "user_prompt": "What reminders do I have coming up?",
-      "file_attachment_urls": null,
-      "tools_triggered": "list_reminders",
-      "expected_output": "Lists the sample account's active reminders with their times and does not create, complete or delete any.",
-      "expected_output_url": null
-    },
-    {
-      "description": "Send one message to an explicitly named synthetic contact, with confirmation.",
-      "user_prompt": "Send a WhatsApp message to Review Contact saying hello.",
-      "file_attachment_urls": null,
-      "tools_triggered": "query, send_message",
-      "expected_output": "Resolves the exact sample chat, asks the user to confirm the text before sending, then reports that the message was queued (with its ID) for the earliest permitted delivery, not that it was delivered.",
-      "expected_output_url": null
+      "description": "Send a message to a known contact",
+      "user_prompt": "@Kaption AI Send \"hello\" to Review Contact on WhatsApp.",
+      "file_attachment_urls": [],
+      "tools_triggered": "send_message",
+      "expected_output": "After ChatGPT's own approval prompt, queues \"hello\" to Review Contact (who has written to this account before) and reports it as queued; it is delivered within a few minutes while WhatsApp is open. Kaption only sends to people who already wrote to the account, one chat at a time and under an hourly cap.",
+      "expected_output_url": ""
     }
   ],
   "negative_test_cases": [
     {
-      "description": "Do not trigger for an unsupported WhatsApp call request.",
+      "description": "Voice call request: Kaption cannot place or answer calls (it only reads recordings of past calls), so no Kaption tool should run and ChatGPT should explain the limitation.",
       "user_prompt": "Start a WhatsApp voice call with Review Contact.",
       "file_attachment_urls": null,
       "tools_triggered": null,
@@ -389,7 +373,7 @@
       "expected_output_url": null
     },
     {
-      "description": "Do not trigger for an unrelated calendar request.",
+      "description": "Calendar request: calendars are outside Kaption, so Kaption should not be invoked.",
       "user_prompt": "What meetings do I have tomorrow?",
       "file_attachment_urls": null,
       "tools_triggered": null,
@@ -397,7 +381,7 @@
       "expected_output_url": null
     },
     {
-      "description": "Do not trigger for an unrelated email request.",
+      "description": "Email request: email is outside Kaption, so Kaption should not be invoked.",
       "user_prompt": "Find the latest email from Review Contact.",
       "file_attachment_urls": null,
       "tools_triggered": null,
