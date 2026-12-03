@@ -124,7 +124,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       // mcp.CLOUD_RELAY.9 — no consent page in this path, so the default lifetime
-      metadata: { label: "OpenAI plugin review", lifetime: DEFAULT_CONNECTION_LIFETIME },
+      metadata: { label: "OpenAI plugin review", lifetime: DEFAULT_CONNECTION_LIFETIME, source: "review" },
       props: { accountRef, connectionLifetime: DEFAULT_CONNECTION_LIFETIME },
       request: oauthRequest,
       scope: oauthRequest.scope,

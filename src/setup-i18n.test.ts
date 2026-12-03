@@ -90,3 +90,15 @@ describe("mcp-connect-flow.SETUP_SIGNIN.9-10 install first", () => {
     expect(installLink("mac", "he", null).startsWith(DOWNLOAD_MAC_URL)).toBe(true);
   });
 });
+
+describe("mcp-connect-source.RELAY", () => {
+  it("mcp-connect-source.RELAY.2 a grant's source; setup grants from before count as website; others unknown", async () => {
+    const { connectionSourceFrom } = await import("./connection-source");
+    expect(connectionSourceFrom({ source: "kaption_app" })).toBe("kaption_app");
+    expect(connectionSourceFrom({ source: "other_app" })).toBe("other_app");
+    expect(connectionSourceFrom({ source: "website", setup: true })).toBe("website");
+    expect(connectionSourceFrom({ setup: true })).toBe("website");
+    expect(connectionSourceFrom({ source: "made-up" })).toBe("unknown");
+    expect(connectionSourceFrom(undefined)).toBe("unknown");
+  });
+});

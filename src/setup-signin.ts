@@ -18,6 +18,7 @@ import {
   type SetupDeps,
 } from "./setup-id";
 import type { Env } from "./types";
+import { logConnectionSource } from "./connection-source";
 
 /** SETUP_CLAIM.6 — "<attempt id>.<browser secret>", HttpOnly, this site's /authorize only, 30 minutes. */
 export const SETUP_COOKIE = "kaption_setup";
@@ -103,13 +104,15 @@ export async function pollSetupSignIn(
   if (!accountRef) return { ok: false, status: 410, error: "setup_expired" };
   try {
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
-      metadata: { label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: DEFAULT_CONNECTION_LIFETIME, setup: true },
+      // mcp-connect-source.RELAY.1 — a setup-ID address: started on the website.
+      metadata: { label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: DEFAULT_CONNECTION_LIFETIME, setup: true, source: "website" },
       props: { accountRef, connectionLifetime: DEFAULT_CONNECTION_LIFETIME },
       request,
       scope: request.scope,
       userId: accountRef,
     });
     logSetup("oauth_completed", taken.via);
+    logConnectionSource("website");
     return { ok: true, status: "done", redirectTo };
   } catch {
     console.error(`[setup] OAuth completion failed for ${sanitizeAccountRefForLog(accountRef)}`);

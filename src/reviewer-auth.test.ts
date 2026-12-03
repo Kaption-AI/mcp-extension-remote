@@ -114,7 +114,7 @@ describe("OpenAI reviewer authentication", () => {
       expect.objectContaining({
         userId: "acct_15555550123",
         // mcp.CLOUD_RELAY.9 — no consent page on this path, so the default lifetime
-        metadata: { label: "OpenAI plugin review", lifetime: "inactive-90d" },
+        metadata: { label: "OpenAI plugin review", lifetime: "inactive-90d", source: "review" },
         props: { accountRef: "acct_15555550123", connectionLifetime: "inactive-90d" },
         scope: ["kaption:access"],
       }),
