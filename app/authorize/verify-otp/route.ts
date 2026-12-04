@@ -18,6 +18,7 @@ import type { Env } from "@/src/types";
 import { DEFAULT_CONNECTION_LIFETIME } from "@/src/connection-lifetime-options";
 import { jsonError } from "@/app/i18n";
 import { anotherAppMetadata, audit, gateSignIn, RATE_LIMITED_MESSAGE, takeConnection } from "@/src/another-app";
+import { logConnectionSource } from "@/src/connection-source";
 
 export async function POST(request: Request): Promise<Response> {
   // [M7] Validate Content-Type
@@ -103,6 +104,8 @@ export async function POST(request: Request): Promise<Response> {
       metadata: {
         label: `WhatsApp ${accountRef.slice(0, 13)}`,
         lifetime,
+        // mcp-connect-source.RELAY.1 — the phone-code sign-in, no Kaption code: an address pasted into an app.
+        source: "other_app",
         ...(anotherAppHost ? anotherAppMetadata(anotherAppHost) : {}),
       },
       props: {
@@ -115,6 +118,7 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     if (anotherAppHost) await audit(env.OAUTH_KV, { event: "approved", host: anotherAppHost, clientId: oauthReq.clientId, accountRef });
+    logConnectionSource("other_app");
     return Response.json({ redirectTo });
   } catch (err) {
     // [H1] Never leak internal error details

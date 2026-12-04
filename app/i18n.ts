@@ -16,6 +16,11 @@ import tr from "./locales/tr.json";
 import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
 import ja from "./locales/ja.json";
+import ru from "./locales/ru.json";
+import id from "./locales/id.json";
+import ms from "./locales/ms.json";
+import he from "./locales/he.json";
+import ar from "./locales/ar.json";
 
 import { DEFAULT_LANGUAGE, normalizeLanguage, type LanguageCode } from "./language";
 import { problem } from "../src/problem";
@@ -33,6 +38,11 @@ export const resources: Record<LanguageCode, Record<string, string>> = {
   "zh-CN": zhCN,
   "zh-TW": zhTW,
   ja,
+  ru,
+  id,
+  ms,
+  he,
+  ar,
 };
 
 export type TParams = Record<string, string | number>;

@@ -36,8 +36,9 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("mcp.CONNECT_CODE.8 locales", () => {
-  it("has the extension's 10 languages, each with its own file", () => {
-    expect(LANGUAGES.map((l) => l.code)).toEqual(["en", "es", "pt", "fr", "de", "it", "tr", "zh-CN", "zh-TW", "ja"]);
+  // mcp-relay-i18n.LANG.1 — the extension's 15 UI languages (ru, id, ms, he, ar added with the extension's 0.99.28-29).
+  it("has the extension's 15 languages, each with its own file", () => {
+    expect(LANGUAGES.map((l) => l.code)).toEqual(["en", "es", "pt", "fr", "de", "it", "tr", "zh-CN", "zh-TW", "ja", "ru", "id", "ms", "he", "ar"]);
     const files = readdirSync(path.join(APP_DIR, "locales")).map((f) => f.replace(/\.json$/, "")).sort();
     expect(files).toEqual(LANGUAGES.map((l) => l.code).sort());
   });

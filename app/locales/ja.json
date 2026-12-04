@@ -194,5 +194,16 @@
   "setup.expired_title": "このセットアップリンクは使えなくなりました",
   "setup.expired_body": "期限切れか、すでに使用されています。AI アプリから Kaption を削除して kaptionai.com から追加し直すか、Kaption コードを使ってください。",
   "setup.error_title": "開始できませんでした",
-  "setup.error_body": "接続を確認して、このページを再読み込みしてください。"
+  "setup.error_body": "接続を確認して、このページを再読み込みしてください。",
+  "setup.v2_title": "{{app}} を WhatsApp に接続",
+  "setup.v2_body": "{{app}} と WhatsApp をつなぐのが Kaption です。このコンピュータに追加すると、このページが自動でセットアップを完了します。",
+  "setup.install_heading": "1. Kaption をインストール",
+  "setup.install_chrome": "Chrome に追加",
+  "setup.install_edge": "Edge に追加",
+  "setup.install_after": "インストール後、WhatsApp Web（または Kaption アプリ）を開き、このページは開いたままにしてください。セットアップは自動で続きます。",
+  "setup.have_heading": "2. すでに Kaption をお持ちですか？",
+  "setup.have_body": "Kaption で承認すれば完了です。入力は不要です。",
+  "setup.detected": "このブラウザに Kaption がインストールされています。",
+  "setup.waiting_install": "Kaption を待っています… インストールはこのページが自動で検出します。",
+  "setup.other_options": "その他のインストール方法"
 }

@@ -28,6 +28,7 @@ import {
   type ConnectionLifetime,
 } from "./connection-lifetime-options";
 import { KNOWN_CLIENT_HOSTS } from "./redirect-policy";
+import { connectionSourceFrom, type ConnectionSource } from "./connection-source";
 import { audit, refreshBlocked } from "./another-app";
 
 const DAY_SECONDS = 24 * 3600;
@@ -328,6 +329,8 @@ export interface ConnectionView {
   lifetime: ConnectionLifetime;
   /** Epoch ms when it disconnects on its own; null means only when disconnected. */
   endsAt: number | null;
+  /** mcp-connect-source.RELAY.2 — where the connection was started. */
+  source: ConnectionSource;
 }
 
 /** mcp.CLOUD_RELAY.12 — the account's connections, newest first. */
@@ -363,6 +366,7 @@ export async function listConnections(
         lastUsedAt: lastUsed ? lastUsed * 1000 : null,
         lifetime,
         endsAt: Number.isFinite(endsAt) ? endsAt * 1000 : null,
+        source: connectionSourceFrom(grant.metadata),
       });
     }
     cursor = page.cursor;

@@ -378,7 +378,8 @@ describe("mcp.ANOTHER_APP.5-8 the sign-in: the tick, the phone, the signed reque
     const accountRef = (await deriveAccountRef(STRANGER, "phone-ref-secret"))!;
     const { keys } = await relay.kv.list({ prefix: `grant:${accountRef}:` });
     const grant = relay.kv.json<{ metadata: Record<string, unknown> }>(keys[0].name)!;
-    expect(grant.metadata).toEqual({ label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: "until-revoked" });
+    // mcp-connect-source.RELAY.1 — a Kaption connect code records source kaption_app.
+    expect(grant.metadata).toEqual({ label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: "until-revoked", source: "kaption_app" });
     expect(await auditEntries(relay)).toEqual([]);
   });
 

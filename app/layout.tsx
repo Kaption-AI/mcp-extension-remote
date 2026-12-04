@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { LanguageProvider } from "./LanguageProvider";
 import { getServerLanguage } from "./i18n-server";
+import { languageDir } from "./language";
 import PageChrome from "./PageChrome";
 
 export const metadata: Metadata = {
@@ -26,7 +27,8 @@ export default async function RootLayout({
   // mcp.CONNECT_CODE.8 — <html lang> and every page's text follow the same choice.
   const { lang, source } = await getServerLanguage();
   return (
-    <html lang={lang}>
+    // mcp-relay-i18n.RTL.1 — Hebrew and Arabic pages render right to left.
+    <html lang={lang} dir={languageDir(lang)}>
       <head>
         <link rel="preload" href="/fonts/mulish-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>

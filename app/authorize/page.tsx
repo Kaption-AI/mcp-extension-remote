@@ -10,6 +10,7 @@ import { getServerT } from "../i18n-server";
 import { CONNECT_V2_COOKIE, signInV2 } from "@/src/connect-flow-v2";
 import SetupSignIn from "./SetupSignIn";
 import { setupScreenFor } from "@/src/setup-signin";
+import { normalizeSetupRef } from "@/src/setup-id";
 
 /**
  * mcp.CONNECT_CODE.5 — the app asking to connect, by the name it registered with (Claude, ChatGPT…), and where signing
@@ -88,6 +89,7 @@ export default async function AuthorizePage({
           <SetupSignIn
             setupId={setupId}
             oauthReqInfo={oauthReqInfo}
+            setupRef={typeof params._ref === "string" ? normalizeSetupRef(params._ref) : null}
             fallback={<SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />}
           />
         ) : (

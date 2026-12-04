@@ -1,0 +1,29 @@
+feature:
+  name: mcp-relay-i18n
+  product: mcp-relay
+  description: >
+    The relay's pages (landing, /connect, /authorize sign-in and setup pages, /ext-auth, /support) speak every language
+    the Kaption extension's UI speaks, right to left for Hebrew and Arabic, and keep the language the person came with
+    across the hops of a connection (extension or website → Claude/ChatGPT → relay page). Owner 2026-12-03: "very
+    important that all of this supports all the languages".
+
+components:
+  LANG:
+    description: Which languages
+    requirements:
+      1: The relay has a complete locale for each of the extension's 15 UI languages - en, es, pt, fr, de, it, tr, zh-CN, zh-TW, ja, ru, id, ms, he, ar - with every key, none empty, and the same placeholders as English.
+      2: Old and regional codes reach the right language (iw → he, in → id, he-IL, ar-SA, ms_MY, pt-BR, zh_TW).
+      3: The setup page's own strings are translated in every language, never left in English.
+      4: The relay's language list matches the extension's (kext/src/in_whatsapp_popup/locales); a language added to the extension is added here in the same change or the test fails.
+
+  RTL:
+    description: Right to left
+    requirements:
+      1: Pages in Hebrew or Arabic render with dir="rtl" on <html>, from the server's choice and again when the client picks the language (stored or browser language).
+
+  HOP:
+    description: The language across hops
+    requirements:
+      1: The extension's links to the relay (/connect, go=1) carry Kaption's UI language as ?lang=, which the relay keeps in its kaption_lang cookie so the sign-in page the AI app opens later speaks it.
+      2: A website setup link (/setup/claude, POST /setup) may carry lang; the relay puts it in the connector address (…/mcp?setup=<ID>&lang=<code>), and /authorize opens the setup page in that language unless the request names one.
+      3: Install links from the setup page carry the page language as utm_campaign.
