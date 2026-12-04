@@ -12,7 +12,7 @@ export const API_TOPIC = {
 
 export const API_GUIDE_TEXT = `# Your own apps (API)
 
-Your own programs (a dashboard, a small script, a tool an assistant wrote for you) can call the same tools Claude and ChatGPT use, over HTTPS. Their calls use the same Kaption credits.
+Your own programs (a dashboard, a small script, a tool an assistant wrote for you) can call the same tools Claude and ChatGPT use, over HTTPS. Their calls use the same Kaption credits, on any plan. For now apps can only read; sending and managing come later.
 
 ## Turn it on
 

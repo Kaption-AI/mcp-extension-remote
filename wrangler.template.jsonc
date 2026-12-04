@@ -128,6 +128,10 @@
     // ("*" = everyone; empty = nobody: every API-mode route answers 404/403). Owner test first.
     // Rollback: "" and merge (existing apps' tokens then stop working at once; nothing else changes).
     "API_MODE_PHONES": "17374202658,17373427172",
+    // api-mode.SCOPES.9 (owner 2026-12-04: customers get read-only first) — phones whose API apps may also send and
+    // manage; everyone else's apps can only read. Widen only after the owner reviews the "higher risk" wording and the
+    // send limits. Rollback: "" (every app reads only).
+    "API_MODE_WRITE_PHONES": "17374202658,17373427172",
     // api-mode.DPOP.5 — "on" makes every DPoP proof carry the relay's server nonce (DPoP-Nonce). Off by default.
     "API_DPOP_NONCE": "off",
     // mcp-usage-ledger.SINGLE.15 (monorepo) — no longer read: every account's calls are counted in its ledger, and who is

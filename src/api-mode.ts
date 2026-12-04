@@ -95,6 +95,29 @@ export async function apiModeOnForAccount(env: Pick<Env, "API_MODE_PHONES" | "PH
   return false;
 }
 
+/**
+ * api-mode.SCOPES.9 (owner 2026-12-04: "read-only first") — the phones whose API apps may also send and manage
+ * (API_MODE_WRITE_PHONES, "*" = everyone; unset or empty = nobody). Every other account's apps can only read.
+ */
+export async function apiWriteOnForAccount(env: Pick<Env, "API_MODE_WRITE_PHONES" | "PHONE_REF_SECRET">, accountRef: string): Promise<boolean> {
+  return apiModeOnForAccount({ API_MODE_PHONES: env.API_MODE_WRITE_PHONES, PHONE_REF_SECRET: env.PHONE_REF_SECRET }, accountRef);
+}
+
+/** api-mode.SCOPES.9 — the scopes this account's apps can be given. */
+async function scopesAvailable(env: Env, accountRef: string): Promise<Scope[]> {
+  return (await apiWriteOnForAccount(env, accountRef)) ? ["read", "send", "manage"] : ["read"];
+}
+
+/** api-mode.SCOPES.9 — a refusal when the scopes asked for go beyond what the account may give, else null. */
+async function beyondAvailable(env: Env, accountRef: string, asked: unknown, fallback: readonly string[]) {
+  const list = asked === undefined || asked === null ? fallback : Array.isArray(asked) ? asked : typeof asked === "string" ? asked.split(/[\s,]+/) : [];
+  const available = await scopesAvailable(env, accountRef);
+  if (list.some((s) => typeof s === "string" && s !== "" && !available.includes(s as Scope))) {
+    return { status: 403, code: "scope_not_available", detail: "API apps can only read for now; sending and managing are not available yet." };
+  }
+  return null;
+}
+
 // ─── Storage (api-mode.STORE) ───────────────────────────────────────
 
 /** api-mode.STORE.2 — KV maps a client id or a token-hash prefix to its account; the object decides validity. */
@@ -515,6 +538,7 @@ async function authorizeRequest(req: Request, env: Env, tool: string, needs: Sco
     tool,
     needs,
     flagOn: await apiModeOnForAccount(env, accountRef),
+    writeOn: await apiWriteOnForAccount(env, accountRef),
     nonces,
   });
   if (!answer.ok) return callRefusal(answer, nonces?.[0]);
@@ -547,14 +571,14 @@ export function registerApiModeRoutes(app: Hono<{ Bindings: Env }>, deps: Partia
     const account = await manage(c.req.header("Authorization"), c.env);
     if (account instanceof Response) return account;
     const apps = appsFor(c.env, account);
-    return c.json({ apps: await apps.listApps(), access: await apps.access() }, 200, { ...MANAGE_CORS, ...NO_STORE });
+    return c.json({ apps: await apps.listApps(), access: await apps.access(), scopesAvailable: await scopesAvailable(c.env, account) }, 200, { ...MANAGE_CORS, ...NO_STORE });
   });
 
   // api-mode.SWITCH.1
   app.get("/ext/api-apps/access", async (c) => {
     const account = await manage(c.req.header("Authorization"), c.env);
     if (account instanceof Response) return account;
-    return c.json(await appsFor(c.env, account).access(), 200, { ...MANAGE_CORS, ...NO_STORE });
+    return c.json({ ...(await appsFor(c.env, account).access()), scopesAvailable: await scopesAvailable(c.env, account) }, 200, { ...MANAGE_CORS, ...NO_STORE });
   });
 
   // api-mode.SWITCH.2-3 — only Kaption (the extension's JWT) turns it on or off; no MCP tool or API call can.
@@ -574,6 +598,8 @@ export function registerApiModeRoutes(app: Hono<{ Bindings: Env }>, deps: Partia
     if (account instanceof Response) return account;
     const body = await readJsonObject(c.req.raw, FORM_MAX_BYTES);
     if (!body || body === "too_large") return manageProblem({ status: 400, code: "invalid_json", detail: "Send the app's settings as a JSON object." });
+    const beyond = await beyondAvailable(c.env, account, body.scopes, ["read"]);
+    if (beyond) return manageProblem(beyond);
     const answer = await appsFor(c.env, account).createApp(body);
     if (!answer.ok) return manageProblem(answer);
     await indexApp(c.env, answer.app, account, now());
@@ -624,6 +650,7 @@ export function registerApiModeRoutes(app: Hono<{ Bindings: Env }>, deps: Partia
         status: found.status,
         expiresIn: Math.max(0, Math.round((r.expiresAt - now()) / 1000)),
         accessOn: (await appsFor(c.env, account).access()).on,
+        scopesAvailable: await scopesAvailable(c.env, account),
       },
       200,
       { ...MANAGE_CORS, ...NO_STORE },
@@ -653,6 +680,11 @@ export function registerApiModeRoutes(app: Hono<{ Bindings: Env }>, deps: Partia
       return c.json({ status: "denied" }, 200, { ...MANAGE_CORS, ...NO_STORE });
     }
     const { decision: _decision, ...narrowing } = body;
+    const beyond = await beyondAvailable(c.env, account, narrowing.scopes, claim.request.scopes);
+    if (beyond) {
+      await request.settleRequest({ release: true });
+      return manageProblem(beyond);
+    }
     const answer = await appsFor(c.env, account).approveRequest(claim.request, narrowing);
     if (!answer.ok) {
       await request.settleRequest({ release: true });

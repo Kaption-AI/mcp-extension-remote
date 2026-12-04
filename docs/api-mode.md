@@ -53,7 +53,11 @@ Follow these rules exactly (api-mode.DOCS.3):
 |---|---|
 | `read` | Every read-only tool (search, lists, analytics, contacts…) |
 | `send` | `send_message`, `manage_scheduled_messages`, `manage_status` |
-| `manage` | Every other change (labels, notes, lists, reminders, channels, settings…) |
+| `manage` | Every other change (labels, notes, lists, reminders, channels and channel posts, settings…) |
+
+**Read only at first.** API apps can only `read` for now; `send` and `manage` are refused (`403 scope_not_available`)
+until they open to everyone. Any Kaption plan can use API apps; every tool call counts toward the account's MCP credits,
+exactly like a call from Claude or ChatGPT.
 
 An app can also be limited to an exact list of tools. The tools are the same ones your Kaption MCP serves (the same
 flags, plans and private chats); sending also follows "Connected AI can send messages" and your send limits.
@@ -101,8 +105,9 @@ Answer (never cached, no refresh token):
 ```
 
 Apps that cannot sign may be created with a **client secret** (shown once in Kaption) and send `client_id` +
-`client_secret` in the form or as HTTP Basic. They still send a DPoP proof; only a secret app **bound to IP addresses**
-may leave it out and get a plain `Bearer` token.
+`client_secret` in the form or as HTTP Basic. They may leave out the DPoP proof and get a plain `Bearer` token (no
+IP binding is required, so no-code tools such as n8n and Zapier can use it). Such a token works for anyone who reads it
+until it expires: keep the session short, and bind the app to your tool's addresses when you can.
 
 ### Errors
 

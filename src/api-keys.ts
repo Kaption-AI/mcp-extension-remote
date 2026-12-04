@@ -323,7 +323,8 @@ function parseScopes(v: unknown, fallback: Scope[]): Scope[] | Failure {
   if (!Array.isArray(list) || list.length === 0) return fail("invalid_scopes", "scopes must be a non-empty list of read, send, manage.");
   const scopes = [...new Set(list)] as Scope[];
   const unknown = scopes.find((s) => !SCOPES.includes(s));
-  // api-mode.SCOPES.6 — while API mode is owner-only every scope can be approved.
+  // api-mode.SCOPES.6, SCOPES.9 — the object accepts every scope; the routes refuse send and manage for accounts outside
+  // API_MODE_WRITE_PHONES (api-mode.ts beyondAvailable), and calls check it again (authorizeCall writeOn).
   if (unknown !== undefined) return fail("invalid_scopes", `Unknown scope: ${String(unknown).slice(0, 32)}.`);
   return SCOPES.filter((s) => scopes.includes(s));
 }
@@ -482,6 +483,8 @@ export interface CallInput {
   tool: string;
   needs: Scope;
   flagOn: boolean;
+  /** api-mode.SCOPES.9 — false: the account may only read through API apps (send and manage are refused). */
+  writeOn?: boolean;
   nonces: string[] | null;
 }
 
@@ -793,7 +796,8 @@ export class ApiAppsCore {
         return refuse({ ok: false, status: 400, error: "unauthorized_client", description: "This app works on this computer only (the local hub)." });
       }
 
-      // api-mode.TOKEN.6-7 — a DPoP proof binds the token to its key; only an IP-bound secret app may go without.
+      // api-mode.TOKEN.6-7 — a DPoP proof binds the token to its key; only a secret app may go without (owner 2026-12-04:
+      // no IP binding required, so no-code tools such as n8n and Zapier can use it).
       let jkt: string | null = null;
       if (input.dpop) {
         const proof = await verifyDpopProof(input.dpop, { method: "POST", url: input.url, now: Math.floor(now / 1000), nonces: input.nonces });
@@ -802,7 +806,7 @@ export class ApiAppsCore {
           return refuse({ ok: false, status: 400, error: "invalid_dpop_proof", description: "The DPoP proof was already used." }, "invalid_dpop_proof:replayed");
         }
         jkt = proof.jkt;
-      } else if (!(rec.kind === "secret" && rec.ips.length > 0)) {
+      } else if (rec.kind !== "secret") {
         return refuse({ ok: false, status: 400, error: "invalid_dpop_proof", description: "Send a DPoP proof (RFC 9449) with the token request." });
       }
 
@@ -896,6 +900,10 @@ export class ApiAppsCore {
         // api-mode.SCOPES.3-4 — outside the token's scopes or the app's tools: refused before WhatsApp.
         if (!tok.scopes.includes(input.needs) || (rec.tools.length > 0 && !rec.tools.includes(input.tool))) {
           return audit({ ok: false, status: 403, code: "insufficient_scope", detail: `This app may not call ${input.tool.slice(0, 64)}.` });
+        }
+        // api-mode.SCOPES.9 — read only for accounts outside API_MODE_WRITE_PHONES, even for an app approved with more.
+        if (input.needs !== "read" && input.writeOn === false) {
+          return audit({ ok: false, status: 403, code: "scope_not_available", detail: "API apps can only read for now; sending and managing are not available yet." });
         }
         // api-mode.LIMITS.1 — per app, per minute and per hour.
         const minute = this.liveWindow(await this.storage.get<Window>(`${RATE_PREFIX}m:${rec.clientId}`), MINUTE, now);

@@ -41,6 +41,7 @@ function setup(overrides: Partial<Env> = {}, features: Record<string, boolean> |
     OAUTH_KV: new FakeKV(),
     API_KEYS: fakeApiKeysNamespace(),
     API_MODE_PHONES: `${OWNER},${OWNER2}`,
+    API_MODE_WRITE_PHONES: `${OWNER},${OWNER2}`,
     ...overrides,
   } as unknown as Env;
   const request = (path: string, init: RequestInit & { ip?: string } = {}) => {
@@ -211,10 +212,10 @@ describe("api-mode token endpoint", () => {
     expect(await unknown.json()).toEqual(await wrong.json());
   });
 
-  it("api-mode.TOKEN.4, api-mode.TOKEN.7 — client_secret_basic works; an IP-bound secret app may take a Bearer token", async () => {
+  it("api-mode.TOKEN.4, api-mode.TOKEN.7 — client_secret_basic works; a secret app with no IP binding may take a Bearer token", async () => {
     const { accessOn, createApp, request, execute } = setup();
     await accessOn();
-    const { app, clientSecret } = (await (await createApp({ name: "No-code", credential: "secret", ips: ["203.0.113.0/24"] })).json()) as { app: { clientId: string }; clientSecret: string };
+    const { app, clientSecret } = (await (await createApp({ name: "No-code", credential: "secret" })).json()) as { app: { clientId: string }; clientSecret: string };
     const res = await request("/api/v1/oauth/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${btoa(`${app.clientId}:${clientSecret}`)}` },
@@ -596,5 +597,47 @@ describe("api-mode call road (executeApiTool)", () => {
     const { env, recorded } = roadEnv({ ledger: "off" });
     expect((await executeApiTool(env, "acct_x", CLIENT, "get_analytics", {})).status).toBe(200);
     expect(recorded).toEqual([]);
+  });
+});
+
+describe("api-mode.SCOPES.9 read only for accounts outside API_MODE_WRITE_PHONES", () => {
+  const customer = () => setup({ API_MODE_PHONES: `${OWNER},${OWNER2},${OTHER}`, API_MODE_WRITE_PHONES: `${OWNER},${OWNER2}` });
+
+  it("the management answers say which scopes the account can give", async () => {
+    const { manage } = customer();
+    expect(await (await manage("/ext/api-apps/access", {}, OTHER)).json()).toMatchObject({ scopesAvailable: ["read"] });
+    expect(await (await manage("/ext/api-apps", {}, OTHER)).json()).toMatchObject({ scopesAvailable: ["read"] });
+    expect(await (await manage("/ext/api-apps/access", {}, OWNER)).json()).toMatchObject({ scopesAvailable: ["read", "send", "manage"] });
+  });
+
+  it("creating an app with send or manage is refused (403 scope_not_available); read works", async () => {
+    const { accessOn, createApp } = customer();
+    await accessOn(OTHER);
+    const key = await newKey();
+    for (const scopes of [["read", "send"], ["manage"]]) {
+      const res = await createApp({ name: "Dashboard", public_key: key.publicJwk, scopes }, OTHER);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "scope_not_available" });
+    }
+    expect((await createApp({ name: "Dashboard", public_key: key.publicJwk }, OTHER)).status).toBe(201);
+    expect((await createApp({ name: "Dashboard 2", public_key: (await newKey()).publicJwk, scopes: ["read"] }, OTHER)).status).toBe(201);
+    await accessOn(OWNER);
+    expect((await createApp({ name: "Owner app", public_key: (await newKey()).publicJwk, scopes: ["read", "send"] }, OWNER)).status).toBe(201);
+  });
+
+  it("approving a link that asks for send is refused unless narrowed to read, and the link stays usable", async () => {
+    const { accessOn, manage, request } = customer();
+    await accessOn(OTHER);
+    const key = await newKey();
+    const asked = await request("/api/v1/app-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Bot", scopes: ["read", "send"], public_key: key.publicJwk }) });
+    expect(asked.status).toBe(201);
+    const { request_id } = (await asked.json()) as { request_id: string };
+    const view = (await (await manage(`/ext/api-apps/requests/${request_id}`, {}, OTHER)).json()) as { scopesAvailable: string[] };
+    expect(view.scopesAvailable).toEqual(["read"]);
+    const wide = await manage(`/ext/api-apps/requests/${request_id}`, { method: "POST", body: JSON.stringify({ decision: "approve" }) }, OTHER);
+    expect(wide.status).toBe(403);
+    expect(await wide.json()).toMatchObject({ code: "scope_not_available" });
+    const narrow = await manage(`/ext/api-apps/requests/${request_id}`, { method: "POST", body: JSON.stringify({ decision: "approve", scopes: ["read"] }) }, OTHER);
+    expect(narrow.status).toBe(201);
   });
 });

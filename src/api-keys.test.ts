@@ -259,17 +259,35 @@ describe("api-mode token endpoint (core)", () => {
     expect(await core.mintToken({ ...(await mintInput(clientId, key, null)), dpop: proof })).toMatchObject({ ok: false, error: "invalid_dpop_proof" });
   });
 
-  it("api-mode.TOKEN.4, api-mode.TOKEN.7 — a secret app authenticates with its secret; plain Bearer only when IP-bound", async () => {
+  it("api-mode.TOKEN.4, api-mode.TOKEN.7 — a secret app authenticates with its secret and may take a plain Bearer token, IP-bound or not", async () => {
     const { core } = await setup();
     const free = await core.createApp({ name: "no-code", credential: "secret" }, isApiToolName);
     const bound = await core.createApp({ name: "no-code bound", credential: "secret", ips: [IP] }, isApiToolName);
     if (!free.ok || !bound.ok) throw new Error("create failed");
     const base = (id: string, secret: string): MintInput => ({ clientId: id, assertion: null, secret, dpop: null, url: TOKEN_URL, audiences: [TOKEN_URL], ip: IP, scope: null, flagOn: true, nonces: null });
-    expect(await core.mintToken(base(free.app.clientId, free.clientSecret!))).toMatchObject({ ok: false, error: "invalid_dpop_proof" });
+    // Owner 2026-12-04: no IP restriction required for secret apps (n8n, Zapier).
+    expect(await core.mintToken(base(free.app.clientId, free.clientSecret!))).toMatchObject({ ok: true, tokenType: "Bearer" });
     expect(await core.mintToken(base(bound.app.clientId, bound.clientSecret!))).toMatchObject({ ok: true, tokenType: "Bearer" });
     expect(await core.mintToken(base(bound.app.clientId, bound.clientSecret!.slice(0, -1) + "A"))).toMatchObject({ ok: false, error: "invalid_client" });
+    // An IP-bound secret app still refuses other addresses.
+    expect(await core.mintToken({ ...base(bound.app.clientId, bound.clientSecret!), ip: "198.51.100.9" })).toMatchObject({ ok: false, error: "ip_not_allowed" });
     const withProof = await core.mintToken({ ...base(free.app.clientId, free.clientSecret!), dpop: await dpopProof(await newKey(), "POST", TOKEN_URL) });
     expect(withProof).toMatchObject({ ok: true, tokenType: "DPoP" });
+  });
+
+  it("api-mode.TOKEN.7 — a key-pair app never gets a Bearer token", async () => {
+    const { core } = await setup();
+    const { clientId, key } = await keyApp(core);
+    expect(await core.mintToken(await mintInput(clientId, key, null))).toMatchObject({ ok: false, error: "invalid_dpop_proof" });
+  });
+
+  it("api-mode.SCOPES.9 — with writeOn false an app approved for send or manage can still only read", async () => {
+    const { core } = await setup();
+    const { token, dpopKey } = await minted(core, { scopes: ["read", "send", "manage"] });
+    expect(await core.authorizeCall(await callInput(token, dpopKey, { writeOn: false }))).toMatchObject({ ok: true });
+    expect(await core.authorizeCall(await callInput(token, dpopKey, { writeOn: false, tool: "send_message", needs: "send" }))).toMatchObject({ ok: false, status: 403, code: "scope_not_available" });
+    expect(await core.authorizeCall(await callInput(token, dpopKey, { writeOn: false, tool: "manage_labels", needs: "manage" }))).toMatchObject({ ok: false, status: 403, code: "scope_not_available" });
+    expect(await core.authorizeCall(await callInput(token, dpopKey, { writeOn: true, tool: "send_message", needs: "send" }))).toMatchObject({ ok: true });
   });
 
   it("api-mode.SESSION.1 — a token lasts the session length and never past the app's expiry", async () => {
