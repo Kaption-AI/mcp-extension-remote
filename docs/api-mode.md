@@ -1,7 +1,8 @@
 # Kaption API mode: your own apps
 
 Spec: Kaption-AI monorepo `features/mcp/api-mode.feature.yaml` (api-mode.DOCS.1-4); design and alternatives:
-`features/mcp/api-mode.architecture.md`. Owner numbers only while it is being reviewed.
+`features/mcp/api-mode.architecture.md`. The public page is https://mcp.kaptionai.com/docs/api (`app/docs/api/page.tsx`);
+API access itself is not open to all accounts yet.
 
 Your own programs (a dashboard, a script, a small tool Claude wrote for you) can call the same tools Claude and ChatGPT
 use through Kaption, over HTTPS. Each program is an **API app** you approve in Kaption. Calls use the same Kaption
@@ -110,6 +111,9 @@ IP binding is required, so no-code tools such as n8n and Zapier can use it). Suc
 until it expires: keep the session short, and bind the app to your tool's addresses when you can.
 
 ### Errors
+
+Every code has its own entry at https://mcp.kaptionai.com/docs/api#errors-<code> (the problem's `type`; the list is
+`src/error-codes.ts`, and `src/error-codes.test.ts` fails when a code in the source is missing from it).
 
 Token endpoint (RFC 6749 §5.2 JSON `{error, error_description}`):
 

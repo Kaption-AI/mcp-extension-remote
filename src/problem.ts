@@ -19,7 +19,7 @@
 export const PROBLEM_CONTENT_TYPE = "application/problem+json";
 
 /** Where each `code` is documented: the developer page's error anchors. */
-export const PROBLEM_TYPE_BASE = "https://kaptionai.com/developers/#errors-";
+export const PROBLEM_TYPE_BASE = "https://mcp.kaptionai.com/docs/api#errors-";
 
 export function problemType(code: string): string {
   return `${PROBLEM_TYPE_BASE}${code}`;

@@ -345,7 +345,7 @@ describe("createFetchHandler OpenAI plugin discovery", () => {
       'Bearer realm="OAuth", resource_metadata="https://mcp.kaptionai.com/.well-known/oauth-protected-resource/mcp", scope="kaption:access"',
     );
     expect(await response.json()).toEqual({
-      type: "https://kaptionai.com/developers/#errors-authentication_required",
+      type: "https://mcp.kaptionai.com/docs/api#errors-authentication_required",
       title: "Authentication required",
       status: 401,
       detail: expect.any(String),
@@ -378,7 +378,7 @@ describe("createFetchHandler OpenAI plugin discovery", () => {
       'Bearer realm="OAuth", resource_metadata="https://mcp.kaptionai.com/.well-known/oauth-protected-resource/mcp", error="invalid_token", scope="kaption:access"',
     );
     expect(await response.json()).toEqual({
-      type: "https://kaptionai.com/developers/#errors-invalid_token",
+      type: "https://mcp.kaptionai.com/docs/api#errors-invalid_token",
       title: "Unauthorized",
       status: 401,
       detail: "Invalid access token",
@@ -404,7 +404,7 @@ describe("createFetchHandler OpenAI plugin discovery", () => {
     expect(response.status).toBe(401);
     expect(response.headers.get("content-type")).toBe("application/problem+json");
     expect(await response.json()).toEqual({
-      type: "https://kaptionai.com/developers/#errors-missing_bearer_token",
+      type: "https://mcp.kaptionai.com/docs/api#errors-missing_bearer_token",
       title: "Unauthorized",
       status: 401,
       detail: "Missing bearer token",
@@ -545,7 +545,7 @@ describe("AR-ACT-02 error contract on the worker", () => {
       const text = await response.text();
       expect(text).not.toContain("<html");
       expect(JSON.parse(text)).toEqual({
-        type: "https://kaptionai.com/developers/#errors-not_found",
+        type: "https://mcp.kaptionai.com/docs/api#errors-not_found",
         title: "Not Found",
         status: 404,
         code: "not_found",

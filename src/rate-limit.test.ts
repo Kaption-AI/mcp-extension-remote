@@ -98,7 +98,7 @@ describe("rate-limit state", () => {
     expect(response.headers.get("retry-after")).toBe("42");
     expect(response.headers.get("ratelimit-remaining")).toBe("0");
     expect(await response.json()).toEqual({
-      type: "https://kaptionai.com/developers/#errors-rate_limited",
+      type: "https://mcp.kaptionai.com/docs/api#errors-rate_limited",
       title: "Too Many Requests",
       status: 429,
       detail: "Slow down",
