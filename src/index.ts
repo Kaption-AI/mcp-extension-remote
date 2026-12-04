@@ -67,6 +67,7 @@ import {
   validateJwt,
 } from "./otp";
 import { accountGuard } from "./otp-guard";
+import { registerApiModeRoutes } from "./api-mode";
 import type { Env } from "./types";
 import { accountRefsForPhone } from "./phone-alias";
 import {
@@ -106,6 +107,8 @@ export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
 export { MediaFiles } from "./media-links";
 // otp-guard.STORE.1 — sign-in codes and their counts.
 export { OtpGuard } from "./otp-guard-do";
+// api-mode.STORE.1 — API apps, their tokens, replay caches, rate windows and audit log (one object per account).
+export { ApiKeys } from "./api-keys-do";
 // mcp.CLOUD_RELAY.18 — service-binding-only entrypoint for other Kaption workers (no route reaches it)
 export { InternalRelay } from "./internal-relay";
 
@@ -178,6 +181,17 @@ const OUTER_ROUTE_METHODS: { pattern: RegExp; allow: string }[] = [
   { pattern: /^\/ext\/connect-code\/(start|status)$/, allow: "POST, OPTIONS" },
   { pattern: /^\/ext\/connections$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/connections\/[^/]+$/, allow: "DELETE, OPTIONS" },
+  { pattern: /^\/ext\/api-apps$/, allow: "GET, POST, OPTIONS" },
+  { pattern: /^\/ext\/api-apps\/access$/, allow: "GET, PUT, OPTIONS" },
+  { pattern: /^\/ext\/api-apps\/audit$/, allow: "GET, OPTIONS" },
+  { pattern: /^\/ext\/api-apps\/requests\/[^/]+$/, allow: "GET, POST, OPTIONS" },
+  { pattern: /^\/ext\/api-apps\/[^/]+$/, allow: "DELETE, OPTIONS" },
+  { pattern: /^\/api\/v1\/oauth\/token$/, allow: "POST" },
+  { pattern: /^\/api\/v1\/tools$/, allow: "GET" },
+  { pattern: /^\/api\/v1\/tools\/[^/]+$/, allow: "POST" },
+  { pattern: /^\/api\/v1\/app-requests$/, allow: "POST" },
+  { pattern: /^\/api\/v1\/app-requests\/[^/]+$/, allow: "GET" },
+  { pattern: /^\/api\/approve\/[^/]+$/, allow: "GET" },
   { pattern: /^\/ext\/usage$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/usage\/local$/, allow: "POST, OPTIONS" },
   { pattern: /^\/admin\/usage$/, allow: "GET" },
@@ -491,6 +505,9 @@ outerApp.delete("/ext/connections/:grantId", async (c) => {
     return problem({ status: 500, code: "internal_error", detail: "Could not disconnect", headers: CONNECTIONS_CORS, extra: { error: "Could not disconnect" } });
   }
 });
+
+// api-mode — API apps (managed with the extension's JWT), their token endpoint, approval links and tool calls.
+registerApiModeRoutes(outerApp);
 
 // ─── Claude and ChatGPT usage (spec mcp-usage-accounting) ─────────────
 
@@ -1491,6 +1508,11 @@ function createRouter(nextHandler: WorkerHandler) {
       return outerApp.fetch(request, env, ctx);
     }
     if (url.pathname.startsWith("/ext/connect-code/")) {
+      return outerApp.fetch(request, env, ctx);
+    }
+    // api-mode.TOKEN.1, api-mode.CALL.1, api-mode.LINK.2-4 — API apps: token endpoint, tool calls, app requests and approval links, and
+    // their management with the extension's JWT (Kaption-AI monorepo features/mcp/api-mode.feature.yaml).
+    if (url.pathname === "/ext/api-apps" || url.pathname.startsWith("/ext/api-apps/") || url.pathname.startsWith("/api/v1/") || url.pathname.startsWith("/api/approve/")) {
       return outerApp.fetch(request, env, ctx);
     }
     // mcp-connect-flow.SETUP_ID.1-2, SETUP_CLAIM.1-5

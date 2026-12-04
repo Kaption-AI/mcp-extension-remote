@@ -70,6 +70,14 @@ export interface Env {
   FILES?: R2Bucket;
   /** mcp.RELAY_FILES — uploads, links and their totals (MediaFiles Durable Object). */
   MEDIA_FILES?: DurableObjectNamespace;
+  /** api-mode.STORE.1 — API apps, tokens, replay caches, rate windows and audit log (ApiKeys Durable Object, one per account). */
+  API_KEYS?: DurableObjectNamespace;
+  /** api-mode.FLAG.1 — phones API mode is on for ("*" = everyone; unset or empty = nobody). */
+  API_MODE_PHONES?: string;
+  /** api-mode.SCOPES.9 — phones whose API apps may also send and manage ("*" = everyone; unset or empty = nobody: read only). */
+  API_MODE_WRITE_PHONES?: string;
+  /** api-mode.DPOP.5 — "on" makes DPoP proofs carry a server nonce (DPoP-Nonce, RFC 9449 §8); off by default. */
+  API_DPOP_NONCE?: string;
   /** otp-guard.STORE.1 — sign-in codes, wrong-guess counts, locks and send counts (OtpGuard Durable Object). */
   OTP_GUARD?: DurableObjectNamespace;
   /** mcp.RELAY_FILES.1 — "off" stops offering download links (kill switch); anything else offers them while FILES is bound. */

@@ -12,3 +12,6 @@ tsconfig.tsbuildinfo
 # `wrangler deploy` aborts. CI runs `build:config` before deploy; local
 # devs use `npm run dev` which generates a dev-only stub.
 wrangler.jsonc
+
+# Python bytecode (examples/api-client/python)
+__pycache__/
