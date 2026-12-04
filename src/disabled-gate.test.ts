@@ -21,7 +21,7 @@ vi.mock("./otp", () => ({
 }));
 
 import { RelayMCP } from "./relay-mcp";
-import { DISABLED_ALLOWED_TOOLS, DisabledGate, fetchAccess, gatedPhone } from "./disabled-gate";
+import { DISABLED_ALLOWED_TOOLS, DisabledGate, REFUSED_KPI_PER_HOUR, RefusedKpi, fetchAccess, gatedPhone } from "./disabled-gate";
 import { FakeKV } from "./test-support/fake-kv";
 
 const OWNER = "17373427172";
@@ -31,7 +31,13 @@ const MESSAGE = "This Kaption account is disabled, so Claude and ChatGPT actions
 /** rest-api's POST /__internal/mcp-ledger/access, blocked for the listed phones. */
 function restApi(blocked: string[], status = 200) {
   const asked: string[] = [];
+  const kpis: any[] = [];
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    // mcp-usage-ledger.NO_ACCESS.9 — the refusal KPI goes to rest-api's v4 intake.
+    if (String(url) === "https://api.test/api/v4/report-kpi") {
+      kpis.push(JSON.parse(String(init?.body)));
+      return Response.json({ status: "success" });
+    }
     expect(String(url)).toBe("https://api.test/__internal/mcp-ledger/access");
     expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("key");
     const phone = JSON.parse(String(init?.body)).phone;
@@ -41,7 +47,7 @@ function restApi(blocked: string[], status = 200) {
       ? { blocked: true, code: "account_disabled", message: MESSAGE, plans_url: "https://kaptionai.com/pricing", ttl_seconds: 600 }
       : { blocked: false, ttl_seconds: 600 });
   });
-  return { fetcher, asked };
+  return { fetcher, asked, kpis };
 }
 
 function fakeRoom(phone: string) {
@@ -95,6 +101,11 @@ describe("disabled-gating on the cloud relay", () => {
     // The answer is kept for its ttl: a second call is refused without asking again.
     await call(client, "send_message", { to: "x", text: "y" });
     expect(rest.asked).toEqual([OWNER]);
+    await call(client, "query", { action: "chats" });
+    // mcp-usage-ledger.NO_ACCESS.9 — each refusal is one KPI event (user, plan-limit, the tool and road).
+    await vi.waitFor(() => expect(rest.kpis.length).toBeGreaterThanOrEqual(2));
+    expect(rest.kpis[0]).toMatchObject({ event: "mcp-relay-refused-disabled", user: OWNER, userPlan: "DISABLED", errorCode: "plan-limit" });
+    expect(JSON.parse(rest.kpis[0].feedbackComment)).toMatchObject({ tool: "query", road: "cloud" });
   });
 
   it("disabled-gating.MCP.2 the plans tool keeps answering for a blocked account", async () => {
@@ -144,6 +155,59 @@ describe("disabled-gating on the cloud relay", () => {
     expect((await call(client, "query", { action: "chats" })).isError).toBeFalsy();
     expect(room.calls.length).toBe(2);
     expect(rest.asked).toEqual([OWNER, OWNER]);
+  });
+});
+
+describe("mcp-usage-ledger.NO_ACCESS on the cloud relay", () => {
+  it("mcp-usage-ledger.NO_ACCESS.7 kaption_help of a blocked account is answered by the relay without an error (no retry loop)", async () => {
+    const rest = restApi([OWNER]);
+    vi.stubGlobal("fetch", rest.fetcher);
+    const { client, room } = await session(OWNER, "*");
+    const res = await call(client, "kaption_help", { action: "list" });
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].text).toBe(MESSAGE);
+    expect(room.calls).toEqual([]);
+    await vi.waitFor(() => expect(rest.kpis.length).toBe(1));
+    expect(JSON.parse(rest.kpis[0].feedbackComment)).toMatchObject({ tool: "kaption_help" });
+  });
+
+  it("mcp-usage-ledger.NO_ACCESS.7 kaption_help of an account that is not blocked reaches the extension", async () => {
+    const rest = restApi([]);
+    vi.stubGlobal("fetch", rest.fetcher);
+    const { client, room } = await session(PRO, "*");
+    expect((await call(client, "kaption_help", { action: "list" })).isError).toBeFalsy();
+    expect(room.calls).toEqual(["kaption_help"]);
+    expect(rest.kpis).toEqual([]);
+  });
+
+  it("mcp-usage-ledger.NO_ACCESS.9 at most 60 refusal KPI events a session an hour", async () => {
+    let now = 3_600_000 * 10;
+    const sent: unknown[] = [];
+    const kpi = new RefusedKpi({ env: { INTERNAL_API_BASE_URL: "https://api.test" }, fetch: (async (_u: string, init: RequestInit) => { sent.push(init.body); return Response.json({}); }) as any, now: () => now });
+    for (let i = 0; i < 70; i++) await kpi.send({ phone: OWNER, tool: "query", road: "cloud" });
+    expect(sent.length).toBe(REFUSED_KPI_PER_HOUR);
+    now += 3_600_000;
+    await kpi.send({ phone: OWNER, tool: "query", road: "cloud" });
+    expect(sent.length).toBe(REFUSED_KPI_PER_HOUR + 1);
+    await kpi.send({ phone: null, tool: "query", road: "cloud" });
+    expect(sent.length).toBe(REFUSED_KPI_PER_HOUR + 1);
+  });
+
+  it("mcp-usage-ledger.NO_ACCESS.6 a blocked answer is kept only for its ttl: once paid, calls run again", async () => {
+    let blocked = [OWNER];
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/report-kpi")) return Response.json({});
+      const phone = JSON.parse(String(init?.body)).phone;
+      return Response.json(blocked.includes(phone) ? { blocked: true, message: MESSAGE, ttl_seconds: 120 } : { blocked: false, ttl_seconds: 600 });
+    });
+    let now = 1_000_000;
+    const gate = new DisabledGate({ env: { INTERNAL_API_BASE_URL: "https://api.test", INTERNAL_API_KEY: "key", DISABLED_FULL_GATING_PHONES: "*" }, phone: async () => OWNER, fetch: fetcher as any, now: () => now });
+    expect(await gate.refusal("query")).toBe(MESSAGE);
+    blocked = [];
+    now += 119_000;
+    expect(await gate.refusal("query")).toBe(MESSAGE);
+    now += 2_000;
+    expect(await gate.refusal("query")).toBeNull();
   });
 });
 
