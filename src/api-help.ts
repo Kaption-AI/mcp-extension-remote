@@ -31,9 +31,11 @@ In Kaption, open AI Connectors, then API, and turn on API access. It is off unti
 - Each token is bound to a second key that lives only in the program's memory (DPoP). Every call carries a fresh signed proof, so a token copied from a log is useless.
 - Calls go to POST https://mcp.kaptionai.com/api/v1/tools/<tool> with the tool's arguments as JSON. GET https://mcp.kaptionai.com/api/v1/tools lists what the app may call.
 - Ready examples (TypeScript and Python): init, token, call.
+- The full reference, with every error code: https://mcp.kaptionai.com/docs/api
 
 ## Safety rules for assistants and developers
 
+- An assistant may pass public keys and approval links. It never handles private keys, client secrets or access tokens.
 - Never put a private key, client secret or access token in a chat, a URL, a commit or a log.
 - Keep the key file outside the project folder, readable only by you (or in the system keychain).
 - Ask for the narrowest scopes and the shortest lifetime that work; never ask for "never expires" unless the user asks for it.
