@@ -254,14 +254,14 @@ describe("whatsapp-channels-communities.HUB the channels and communities tools o
     ]);
   });
 
-  it("refuses unknown actions and more than 14 posts / 10 targets / 20 groups before the extension", async () => {
+  it("refuses unknown actions and more than 14 posts / 20 targets / 20 groups before the extension (long-posts-multi-channel.MCP.6: 20 on Business; the extension refuses over 10 for other plans)", async () => {
     const room = fakeRoom({ channels_communities: true });
     const s = await session(room);
     const post = { text: "x", datetime: "2026-11-16T09:00:00-03:00" };
     for (const [name, args] of [
       ["manage_channels", { action: "delete", id: "a@newsletter" }],
       ["manage_channels", { action: "schedule", id: "a@newsletter", posts: Array(15).fill(post) }],
-      ["manage_channels", { action: "cross_post", text: "x", targets: Array(11).fill("a@newsletter") }],
+      ["manage_channels", { action: "cross_post", text: "x", targets: Array(21).fill("a@newsletter") }],
       ["manage_communities", { action: "add_groups", id: "c@g.us", group_ids: Array(21).fill("g@g.us") }],
       ["get_community", {}],
       // mcp.TOOLS.19 — the manage tools take no read action any more.
