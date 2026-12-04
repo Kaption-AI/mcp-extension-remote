@@ -268,7 +268,7 @@ describe("api-mode token endpoint (core)", () => {
     // Owner 2026-12-04: no IP restriction required for secret apps (n8n, Zapier).
     expect(await core.mintToken(base(free.app.clientId, free.clientSecret!))).toMatchObject({ ok: true, tokenType: "Bearer" });
     expect(await core.mintToken(base(bound.app.clientId, bound.clientSecret!))).toMatchObject({ ok: true, tokenType: "Bearer" });
-    expect(await core.mintToken(base(bound.app.clientId, bound.clientSecret!.slice(0, -1) + "A"))).toMatchObject({ ok: false, error: "invalid_client" });
+    expect(await core.mintToken(base(bound.app.clientId, bound.clientSecret!.slice(0, -1) + (bound.clientSecret!.endsWith("A") ? "B" : "A")))).toMatchObject({ ok: false, error: "invalid_client" });
     // An IP-bound secret app still refuses other addresses.
     expect(await core.mintToken({ ...base(bound.app.clientId, bound.clientSecret!), ip: "198.51.100.9" })).toMatchObject({ ok: false, error: "ip_not_allowed" });
     const withProof = await core.mintToken({ ...base(free.app.clientId, free.clientSecret!), dpop: await dpopProof(await newKey(), "POST", TOKEN_URL) });
