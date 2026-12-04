@@ -58,7 +58,7 @@ import {
 } from "./usage";
 import { ledgerFor, type CloudBegin } from "./usage-ledger";
 import { shadowPhone } from "./ledger-windows";
-import { DISABLED_CODE, DisabledGate } from "./disabled-gate";
+import { DISABLED_CODE, DisabledGate, RefusedKpi } from "./disabled-gate";
 import { normalizeMcpClient, sanitizeClientInfo, sanitizeClientName, type McpClientId, type McpClientInfo } from "./client";
 import { ledgerUsage, refusalFallback, usageLang, usageLine, usageMeta, usagePhone, type Usage, type UsageLang } from "./weekly-usage";
 
@@ -378,10 +378,18 @@ export class RelayMCP extends McpAgent<Env> {
         let failure: unknown = null;
         // disabled-gating.MCP.1-2 — a blocked Kaption account's call is refused before it reaches the extension or the
         // meter; the plans, checkout and help tools keep answering. Unlisted phones: nothing asked (SWITCH.4).
-        const disabledText = await this.disabledRefusal(tool.name);
+        // mcp-usage-ledger.NO_ACCESS.7 — kaption_help of a blocked account is answered here, without an error, so the
+        // assistant tells the user instead of retrying it (the extension would refuse it as an error).
+        const disabledText = tool.name === "kaption_help" ? await this.disabledBlocked() : await this.disabledRefusal(tool.name);
         if (disabledText) {
           failure = { code: DISABLED_CODE };
           this.recordUsage(usage, failure, Date.now() - started);
+          // mcp-usage-ledger.NO_ACCESS.9 — counted in the KPIs as "refused: plan disabled" (capped per session).
+          void this.refusedKpi(accountRef, tool.name);
+          if (tool.name === "kaption_help") {
+            return { content: [{ type: "text" as const, text: disabledText }], structuredContent: { result: { account_disabled: true, message: disabledText } } };
+          }
+          // mcp-usage-ledger.NO_ACCESS.8 — terminal: the words tell the assistant not to retry.
           return {
             content: [{ type: "text" as const, text: `Error: ${disabledText}` }],
             isError: true,
@@ -610,6 +618,32 @@ export class RelayMCP extends McpAgent<Env> {
     } catch (error) {
       console.error("[disabled-gate] check failed:", error instanceof Error ? error.message : error);
       return null;
+    }
+  }
+
+  /** mcp-usage-ledger.NO_ACCESS.7 — the refusal text when the account is blocked, whatever the tool; null otherwise. */
+  private async disabledBlocked(): Promise<string | null> {
+    const accountRef = this.getAccountRef();
+    if (!accountRef) return null;
+    this.disabledGate ??= new DisabledGate({ env: this.env, phone: () => meteringPhoneWithAlias(this.env, accountRef) });
+    try {
+      return await this.disabledGate.blocked();
+    } catch (error) {
+      console.error("[disabled-gate] check failed:", error instanceof Error ? error.message : error);
+      return null;
+    }
+  }
+
+  private refusedKpiSender: RefusedKpi | null = null;
+
+  /** mcp-usage-ledger.NO_ACCESS.9 — one KPI event for a refusal of a blocked account; never throws. */
+  private async refusedKpi(accountRef: string, tool: string): Promise<void> {
+    try {
+      this.refusedKpiSender ??= new RefusedKpi({ env: this.env });
+      const client = await this.normalizedClient(accountRef).catch(() => null);
+      await this.refusedKpiSender.send({ phone: this.disabledGate?.phone ?? null, tool, client, road: "cloud" });
+    } catch {
+      // KPI only: never affects the call.
     }
   }
 

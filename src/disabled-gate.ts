@@ -22,7 +22,7 @@ export const DISABLED_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 export const DISABLED_PLANS_URL = "https://kaptionai.com/pricing";
 /** disabled-gating.MCP.1 — used when rest-api's answer carries no message of its own. */
-export const DISABLED_FALLBACK_TEXT = `This Kaption account is disabled, so Claude and ChatGPT actions are not available. Tell the user to choose a plan at ${DISABLED_PLANS_URL} (or in Kaption on WhatsApp Web, Your Plan) to use them again.`;
+export const DISABLED_FALLBACK_TEXT = `This Kaption account is disabled, so Claude and ChatGPT actions are not available. Tell the user to choose a plan at ${DISABLED_PLANS_URL} (or in Kaption on WhatsApp Web, Your Plan) to use them again. Do not retry this or call other Kaption tools until the user has an active plan.`;
 /** Recorded in the usage ledger as a refused call (usage.ts outcomeOf). */
 export const DISABLED_CODE = "refused";
 const DEFAULT_TTL_S = 600;
@@ -80,6 +80,8 @@ export async function fetchAccess(env: GateEnv, phone: string, fetchImpl: typeof
 /** One session's view of whether its account is blocked (kept for the answer's ttl). */
 export class DisabledGate {
   private view: { answer: AccessAnswer; until: number } | null = null;
+  /** mcp-usage-ledger.NO_ACCESS.9 — the account's phone as last looked up (for the refusal KPI). */
+  phone: string | null = null;
 
   constructor(
     private readonly deps: {
@@ -94,6 +96,14 @@ export class DisabledGate {
   /** disabled-gating.MCP.1-2, MCP.5 — the refusal text for this tool call, or null to let it run. */
   async refusal(tool: string): Promise<string | null> {
     if (DISABLED_ALLOWED_TOOLS.has(tool)) return null;
+    return this.blocked();
+  }
+
+  /**
+   * mcp-usage-ledger.NO_ACCESS.7 (Kaption-AI monorepo) — the refusal text when the account is blocked, whatever the
+   * tool (so kaption_help can answer it without an error), or null.
+   */
+  async blocked(): Promise<string | null> {
     if (!gatingConfigured(this.deps.env)) return null;
     const now = (this.deps.now ?? Date.now)();
     if (this.view && this.view.until > now) return this.text(this.view.answer);
@@ -103,6 +113,7 @@ export class DisabledGate {
     } catch {
       phone = null;
     }
+    this.phone = phone;
     if (!phone) return null;
     if (!gatedPhone(phone, this.deps.env)) {
       // Outside the rollout: nothing is asked; the room is not looked up again for a while.
@@ -126,5 +137,49 @@ export class DisabledGate {
 
   private text(answer: AccessAnswer): string | null {
     return answer.blocked ? answer.message ?? DISABLED_FALLBACK_TEXT : null;
+  }
+}
+
+/** mcp-usage-ledger.NO_ACCESS.9 — the KPI event of one refusal of a blocked account. */
+export const REFUSED_DISABLED_EVENT = "mcp-relay-refused-disabled";
+/** mcp-usage-ledger.NO_ACCESS.9 — at most this many KPI events a session an hour. */
+export const REFUSED_KPI_PER_HOUR = 60;
+
+/**
+ * mcp-usage-ledger.NO_ACCESS.9 — reports refusals of a blocked account to rest-api's KPI intake (the same table the
+ * extension's MCP events land in), capped per session; never throws, never delays the answer.
+ */
+export class RefusedKpi {
+  private hour = 0;
+  private sent = 0;
+
+  constructor(private readonly deps: { env: Pick<Env, "INTERNAL_API_BASE_URL">; fetch?: typeof fetch; now?: () => number }) {}
+
+  send(input: { phone: string | null; tool: string; client?: string | null; road: "cloud" | "api" }): Promise<void> {
+    const digits = digitsOf(input.phone);
+    if (!digits || !this.deps.env.INTERNAL_API_BASE_URL) return Promise.resolve();
+    const hour = Math.floor((this.deps.now ?? Date.now)() / 3_600_000);
+    if (hour !== this.hour) {
+      this.hour = hour;
+      this.sent = 0;
+    }
+    if (this.sent >= REFUSED_KPI_PER_HOUR) return Promise.resolve();
+    this.sent += 1;
+    const body = {
+      event: REFUSED_DISABLED_EVENT,
+      user: digits,
+      userPlan: "DISABLED",
+      errorCode: "plan-limit",
+      errorMessage: "account disabled: plan inactive",
+      feedbackComment: JSON.stringify({ tool: input.tool, mcpClient: input.client ?? "unknown", road: input.road }),
+      appVersion: "relay",
+      host: "relay",
+    };
+    return (this.deps.fetch ?? fetch)(`${this.deps.env.INTERNAL_API_BASE_URL.replace(/\/$/, "")}/api/v4/report-kpi`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "kaption-mcp-relay" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5_000),
+    }).then(() => undefined, () => undefined);
   }
 }

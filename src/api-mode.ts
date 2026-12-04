@@ -54,7 +54,7 @@ import {
   type Scope,
 } from "./api-keys";
 import { isApiToolName, isReadOnlyTool, scopeNeeded, servedByAccount, toolsForToken } from "./api-tools";
-import { DisabledGate } from "./disabled-gate";
+import { DisabledGate, RefusedKpi } from "./disabled-gate";
 import { MANAGE_TOOL_FEATURE, type ManageFeatures } from "./manage-kaption";
 import { INLINE_FILE_TOOLS, scrubInlineMedia } from "./media-scrub";
 import { deriveAccountRef, validateJwt } from "./otp";
@@ -332,6 +332,8 @@ export async function executeApiTool(
     const disabled = await gate.refusal(tool).catch(() => null);
     if (disabled) {
       failure = { code: "refused" };
+      // mcp-usage-ledger.NO_ACCESS.9 — counted as "refused: plan disabled" (API mode is a road of its own).
+      void new RefusedKpi({ env }).send({ phone: gate.phone, tool, client: "api", road: "api" });
       return { status: 403, outcome: "refused", body: { ok: false, code: "account_disabled", detail: disabled } };
     }
     // api-mode.CREDITS.1-2 — the account's ledger reserves the call (credits priced as the extension's call) and
