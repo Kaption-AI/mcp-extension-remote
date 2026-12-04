@@ -32,6 +32,8 @@ import { withLiveGuide } from "./live-guide";
 import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
 import { SEND_LIMITS_TOOLS, sendLimitsVisible, toolForSendLimits } from "./send-limits";
 import { z } from "zod";
+import { apiModeOnForAccount, createAppLink } from "./api-mode";
+import { apiHelpRead, withApiTopic } from "./api-help";
 import {
   AVATARS_TOOL,
   AVATARS_TOOL_DESCRIPTION,
@@ -95,6 +97,8 @@ export class RelayMCP extends McpAgent<Env> {
   private sendLimitsOn = false;
   /** mcp-apps-cards.AVATAR.1 — the card-only picture tool, registered only while the flag is on. */
   private avatarsTool: { remove(): void } | null = null;
+  /** api-mode.FLAG.1 — whether API mode is on for this session's account (asked once, at init). */
+  private apiModeOn = false;
 
   async init() {
     // mcp-apps-cards.FLAG.1 — asked before the tools are registered, so the first tools/list already says it.
@@ -108,6 +112,10 @@ export class RelayMCP extends McpAgent<Env> {
       if (isCardTool(tool.name)) this.cardTools.set(tool.name, registered);
     }
     this.syncAvatarsTool();
+    // api-mode.LINK.1, api-mode.FLAG.3 — create_api_app_link only for accounts API mode is on for.
+    const apiRef = this.getAccountRef();
+    this.apiModeOn = !!apiRef && (await apiModeOnForAccount(this.env, apiRef).catch(() => false));
+    if (this.apiModeOn) this.registerApiLinkTool();
     await this.refreshManageVisibility();
     // business-plans.MCP_ASYNC.2 — the session's view of its ledger, seeded in the background (switch on only).
     const seedRef = this.getAccountRef();
@@ -121,8 +129,12 @@ export class RelayMCP extends McpAgent<Env> {
       callHelp: async (args) => {
         const accountRef = this.getAccountRef();
         if (!accountRef) throw new Error(NO_ACCOUNT_TEXT);
+        // api-mode.DOCS.1 — the "api" guide is answered here, and listed, for accounts API mode is on for.
+        const apiGuide = this.apiModeOn ? apiHelpRead(args) : null;
+        if (apiGuide) return apiGuide;
         // mcp-manage-kaption.HELP.5 — a guide read answers its live page (kaption://guide/{topic}).
-        return withLiveGuide(args, scrubInlineMedia(await this.relayToExtension(accountRef, "kaption_help", args, false, true)));
+        const answer = await withLiveGuide(args, scrubInlineMedia(await this.relayToExtension(accountRef, "kaption_help", args, false, true)));
+        return this.apiModeOn ? withApiTopic(args, answer) : answer;
       },
       // mcp-apps-cards.FLAG.2-3 — the cards page is listed and readable only while the flag is on.
       cards: () => this.cardsOn,
@@ -278,6 +290,40 @@ export class RelayMCP extends McpAgent<Env> {
     );
   }
 
+  /**
+   * api-mode.LINK.1, api-mode.LINK.4, api-mode.LINK.9, api-mode.KEYS.5, api-mode.SWITCH.2 — create_api_app_link: an approval link for an API app, bound to
+   * this account (only it can approve). It answers the link and a match code, never a secret, and cannot approve, widen
+   * or turn API access on. Listed only for accounts API mode is on for; not metered (it runs nothing in WhatsApp).
+   */
+  private registerApiLinkTool(): void {
+    this.server.registerTool(
+      "create_api_app_link",
+      {
+        title: "Create an API app approval link",
+        description:
+          "Makes a one-time link (15 minutes) the user opens in WhatsApp with Kaption to approve an API app: their own program that calls Kaption's tools over HTTPS. Answers approve_url, an 8-character match_code to compare on the approval screen, and request_id (a program holding the private key can poll GET https://mcp.kaptionai.com/api/v1/app-requests/<request_id> for its client_id). Pass the program's PUBLIC key as public_key (an ES256 or Ed25519 JWK); never a private key. Without public_key the link opens Kaption's create screen, so the key or secret is made on the user's computer. Ask for the narrowest scopes and shortest lifetime that work. Never ask the user to paste a private key, secret or token into the chat. kaption_help topic \"api\" explains the whole flow.",
+        inputSchema: z.object({
+          name: z.string().min(1).max(60).describe("What the app is, as the user will see it, e.g. \"Newsletter dashboard\""),
+          scopes: z.array(z.enum(["read", "send", "manage"])).min(1).optional().describe("What it may do; read only when omitted"),
+          tools: z.array(z.string()).optional().describe("Optional exact list of tools it may call"),
+          lifetime: z.enum(["1h", "24h", "7d", "30d", "90d", "never"]).optional().describe("How long its access lasts; 30d when omitted. never only if the user asked for it (it then needs an IP binding at approval)"),
+          session: z.enum(["5m", "15m", "60m"]).optional().describe("How long each access token lasts; 15m when omitted"),
+          where: z.enum(["cloud", "local", "both"]).optional().describe("Where it works: the cloud, this computer's Kaption hub, or both (default)"),
+          public_key: z.record(z.string(), z.unknown()).optional().describe("The program's public JWK (kty EC crv P-256, or kty OKP crv Ed25519). Never a private key."),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      async (args: Record<string, unknown>) => {
+        const accountRef = this.getAccountRef();
+        if (!accountRef) return { content: [{ type: "text" as const, text: NO_ACCOUNT_TEXT }], isError: true };
+        const link = await createAppLink(this.env, accountRef, JSON.parse(JSON.stringify(args)));
+        if ("ok" in link) return { content: [{ type: "text" as const, text: `Error: ${link.detail}` }], isError: true };
+        const text = `Ask the user to open ${link.approve_url} in the browser where they use WhatsApp with Kaption (within 15 minutes), check that the screen shows the match code ${link.match_code}, and approve. API access must be on in AI Connectors › API.`;
+        return { content: [{ type: "text" as const, text }], structuredContent: { result: link } };
+      },
+    );
+  }
+
   private registerCloudTool(canonical: ToolDefinition): { remove(): void } {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
     // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
@@ -315,6 +361,12 @@ export class RelayMCP extends McpAgent<Env> {
             content: [{ type: "text" as const, text: NO_ACCOUNT_TEXT }],
             isError: true,
           };
+        }
+
+        // api-mode.DOCS.1 — kaption_help topic "api" is the relay's own guide (accounts API mode is on for).
+        const apiGuide = tool.name === "kaption_help" && this.apiModeOn ? apiHelpRead(args) : null;
+        if (apiGuide) {
+          return { content: [{ type: "text" as const, text: JSON.stringify(apiGuide, null, 2) }], structuredContent: { result: apiGuide } };
         }
 
         // mcp-usage-accounting.RECORD.1 — every tool call is counted, whatever its outcome.
@@ -394,6 +446,8 @@ export class RelayMCP extends McpAgent<Env> {
           }
           // mcp-manage-kaption.HELP.5 — kaption_help "read" answers the guide's live page on kaptionai.com.
           if (tool.name === "kaption_help") result = await withLiveGuide(cleanArgs, result);
+          // api-mode.DOCS.1 — the "api" guide in the topic list.
+          if (tool.name === "kaption_help" && this.apiModeOn) result = withApiTopic(cleanArgs, result);
 
           // mcp-usage-pricing.RELAY.1 — a usage warning from the extension becomes its own line after the result.
           const marked = takeUsageNotice(result);

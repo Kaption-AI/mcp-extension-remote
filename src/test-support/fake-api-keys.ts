@@ -1,8 +1,9 @@
 /**
- * api-mode tests — an API_KEYS namespace whose objects run the real ApiKeysCore over an in-memory storage that yields
+ * api-mode tests — an API_KEYS namespace whose objects run the real ApiAppsCore over an in-memory storage that yields
  * on every call and copies values (as Durable Object storage does).
  */
-import { API_TOOLS, ApiKeysCore, type CreateInput, type KeyStorage } from "../api-keys";
+import { ApiAppsCore, type KeyStorage } from "../api-keys";
+import { isApiToolName } from "../api-tools";
 
 export class MemoryKeyStorage implements KeyStorage {
   readonly data = new Map<string, unknown>();
@@ -31,17 +32,30 @@ export class MemoryKeyStorage implements KeyStorage {
   async setAlarm(time: number): Promise<void> {
     this.alarm = time;
   }
+  async getAlarm(): Promise<number | null> {
+    return this.alarm;
+  }
 }
 
 /** The object surface api-mode.ts calls (as ApiKeys in api-keys-do.ts exposes it). */
-function stub(core: ApiKeysCore) {
+function stub(core: ApiAppsCore) {
   return {
-    create: (input: CreateInput) => core.create(input, (name) => API_TOOLS.has(name)),
-    list: () => core.list(),
-    revoke: (id: string) => core.revoke(id),
-    authorize: (input: Parameters<ApiKeysCore["authorize"]>[0]) => core.authorize(input),
-    finish: (entry: Parameters<ApiKeysCore["finish"]>[0]) => core.finish(entry),
-    auditLog: (keyId?: string, limit?: number) => core.auditLog(keyId, limit),
+    access: () => core.access(),
+    setAccess: (on: boolean) => core.setAccess(on),
+    createApp: (input: Record<string, unknown>) => core.createApp(input, isApiToolName),
+    approveRequest: (request: Parameters<ApiAppsCore["approveRequest"]>[0], narrowing: Record<string, unknown>) =>
+      core.approveRequest(structuredClone(request), structuredClone(narrowing), isApiToolName),
+    listApps: () => core.listApps(),
+    revokeApp: (id: string) => core.revokeApp(id),
+    mintToken: (input: Parameters<ApiAppsCore["mintToken"]>[0]) => core.mintToken(input),
+    authorizeCall: (input: Parameters<ApiAppsCore["authorizeCall"]>[0]) => core.authorizeCall(input),
+    finish: (entry: Parameters<ApiAppsCore["finish"]>[0]) => core.finish(entry),
+    auditLog: (clientId?: string, limit?: number) => core.auditLog(clientId, limit),
+    openRequest: (rec: Parameters<ApiAppsCore["openRequest"]>[0]) => core.openRequest(structuredClone(rec)),
+    readRequest: () => core.readRequest(),
+    claimRequest: (accountRef: string) => core.claimRequest(accountRef),
+    settleRequest: (outcome: Parameters<ApiAppsCore["settleRequest"]>[0]) => core.settleRequest(outcome),
+    expire: () => core.expire(),
   };
 }
 
@@ -53,7 +67,7 @@ export function fakeApiKeysNamespace(clock: () => number = () => Date.now()) {
     if (!obj) {
       const storage = new MemoryKeyStorage();
       storages.set(name, storage);
-      obj = stub(new ApiKeysCore(storage, clock));
+      obj = stub(new ApiAppsCore(storage, clock));
       objects.set(name, obj);
     }
     return obj;
