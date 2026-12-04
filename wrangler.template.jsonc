@@ -144,7 +144,8 @@
     "MCP_CONNECT_SIGNIN_V2": "off",
     // mcp-connect-flow.SETUP_FLAG.3 — "on": the setup-ID sign-in for every /mcp?setup= address. "off": only IDs made
     // with /setup/claude?preview=1 (testing). "kill": none. Making IDs and the claim API answer either way.
-    "MCP_SETUP_ID": "off",
+    // Owner 2026-12-04 ("merge it and switch it on"): "on". Rollback: "off".
+    "MCP_SETUP_ID": "on",
     // mcp.RELAY_FILES.1 — "off": download_media calls offer no download links (the extension answers file-too-large,
     // reason relay-no-links). Kill switch; needs the FILES bucket above.
     "MEDIA_LINKS": "on",
