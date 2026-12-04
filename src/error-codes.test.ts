@@ -15,8 +15,8 @@ function sources(dir: string): string[] {
 }
 
 // Values that look like codes in the scan but never reach an answer: internal results mapped to a public code
-// (busy → request_busy, …), usage outcomes, language codes and type names.
-const NOT_PUBLIC = new Set(["busy", "decided", "expired", "refused", "offline", "number", "string", "de", "en", "es", "fr", "it", "ja", "pt", "tr"]);
+// (busy → request_busy, …), usage outcomes and type names.
+const NOT_PUBLIC = new Set(["busy", "decided", "expired", "refused", "offline", "number", "string"]);
 
 const PATTERNS = [
   /\bcode\??:\s*"([a-z][a-z0-9_]+)"/g,
@@ -29,7 +29,8 @@ const PATTERNS = [
 describe("api-mode.DOCS.6 developer page error anchors", () => {
   it("documents every problem code used in the source", () => {
     const used = new Set<string>();
-    for (const file of [...sources(path.join(ROOT, "src")), ...sources(path.join(ROOT, "app"))]) {
+    // app/language.ts lists the UI languages ({ code: "pt", … }), not error codes.
+    for (const file of [...sources(path.join(ROOT, "src")), ...sources(path.join(ROOT, "app"))].filter((f) => !f.endsWith(path.join("app", "language.ts")))) {
       const text = readFileSync(file, "utf8");
       for (const re of PATTERNS) for (const m of text.matchAll(re)) used.add(m[1]);
     }
