@@ -96,7 +96,7 @@ export default function ApiDocsPage() {
         <p className={p}>
           Claude, ChatGPT and other assistants often build these programs. The rule is simple:
         </p>
-        <div className="mt-4 rounded-xl border border-green-800/60 bg-green-950/30 p-5 text-green-50">
+        <div className="mt-4 rounded-xl border border-green-500/60 bg-neutral-900 p-5 text-neutral-50">
           <strong>An assistant may pass public keys and approval links. It never handles private keys, client secrets or access
           tokens (passes).</strong>
         </div>
@@ -235,7 +235,7 @@ node kaption-api.mjs call  --name "Newsletter panel" list_contacts '{"limit": 5}
                 const first = !seen.has(entry.code);
                 seen.add(entry.code);
                 return (
-                  <div key={entry.code} id={first ? errorAnchor(entry.code) : undefined} className="scroll-mt-24 px-4 py-3 target:bg-green-950/40">
+                  <div key={entry.code} id={first ? errorAnchor(entry.code) : undefined} className="scroll-mt-24 px-4 py-3 target:bg-neutral-800">
                     <dt className="flex flex-wrap items-baseline gap-x-3">
                       <a href={`#${errorAnchor(entry.code)}`} className="font-mono text-sm text-green-300 hover:text-green-200">
                         {entry.code}
