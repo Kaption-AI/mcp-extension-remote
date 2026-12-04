@@ -53,6 +53,13 @@
       {
         "name": "OTP_GUARD",
         "class_name": "OtpGuard"
+      },
+      // api-mode.STORE.1 (Kaption-AI monorepo features/mcp/api-mode.feature.yaml) — API apps (public keys / secret
+      // hashes), token hashes, jti replay caches, rate windows and the audit log, one object per account (`keys:<ref>`);
+      // the same class holds one app request per object (`apireq:<id>`).
+      {
+        "name": "API_KEYS",
+        "class_name": "ApiKeys"
       }
     ]
   },
@@ -85,6 +92,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["OtpGuard"]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["ApiKeys"]
     }
   ],
 
@@ -113,6 +124,16 @@
     // disabled-account answer; "*" = everyone, empty = nobody. Widen together with rest-api's DISABLED_FULL_GATING_PHONES.
     // Launch 2026-11-06 (owner go): every account. Rollback: set back to "17373427172,17374202658" and merge.
     "DISABLED_FULL_GATING_PHONES": "*",
+    // api-mode.FLAG.1 (Kaption-AI monorepo features/mcp/api-mode.feature.yaml) — phones API apps are on for
+    // ("*" = everyone; empty = nobody: every API-mode route answers 404/403). Owner test first.
+    // Rollback: "" and merge (existing apps' tokens then stop working at once; nothing else changes).
+    "API_MODE_PHONES": "17374202658,17373427172",
+    // api-mode.SCOPES.9 (owner 2026-12-04: customers get read-only first) — phones whose API apps may also send and
+    // manage; everyone else's apps can only read. Widen only after the owner reviews the "higher risk" wording and the
+    // send limits. Rollback: "" (every app reads only).
+    "API_MODE_WRITE_PHONES": "17374202658,17373427172",
+    // api-mode.DPOP.5 — "on" makes every DPoP proof carry the relay's server nonce (DPoP-Nonce). Off by default.
+    "API_DPOP_NONCE": "off",
     // mcp-usage-ledger.SINGLE.15 (monorepo) — no longer read: every account's calls are counted in its ledger, and who is
     // held to the weekly number is rest-api's decision (its /__internal/mcp-ledger/plan answer). Kept only so a rollback
     // to the previous relay finds it as it was.
