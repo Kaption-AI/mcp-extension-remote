@@ -198,6 +198,28 @@ describe("mcp-usage-ledger.NO_ACCESS.1 the disabled-account check has the phone 
     expect(await r.meteringPhone()).toBeNull();
   });
 
+  it("mcp-usage-ledger.NO_ACCESS.1 — a socket signed in before the seal existed is closed with 1012 so it signs in again", async () => {
+    const ws = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: Date.now() - 3_600_000 });
+    const closed: unknown[] = [];
+    (ws as any).close = (code: number, reason: string) => closed.push([code, reason]);
+    const store = new Map<string, unknown>();
+    const storage = { get: async (k: string) => store.get(k), put: async (k: string, v: unknown) => { store.set(k, v); } };
+    const ctx = { getWebSockets: () => [ws], acceptWebSocket: () => undefined, storage };
+    const r = new RelayRoom(ctx as any, { JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "z", DISABLED_FULL_GATING_PHONES: "*" } as any);
+    expect(await r.gatePhone()).toBeNull();
+    expect(closed).toEqual([[1012, "Please sign in again"]]);
+    // Asked once: a second call within 6 hours closes nothing.
+    expect(await r.gatePhone()).toBeNull();
+    expect(closed.length).toBe(1);
+    // Without a gating list nothing is closed.
+    const ws2 = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });
+    const closed2: unknown[] = [];
+    (ws2 as any).close = (code: number) => closed2.push(code);
+    const r2 = new RelayRoom({ getWebSockets: () => [ws2], acceptWebSocket: () => undefined } as any, { JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "z" } as any);
+    expect(await r2.gatePhone()).toBeNull();
+    expect(closed2).toEqual([]);
+  });
+
   it("mcp-usage-ledger.NO_ACCESS.1 — with no gating list and metering off nothing is sealed", async () => {
     const ws = socket({ authenticated: false, accountRef: null, room: "acct_test", openedAt: Date.now() });
     const ctx = { getWebSockets: () => [ws], acceptWebSocket: () => undefined };
