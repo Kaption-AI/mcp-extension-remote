@@ -17,7 +17,7 @@ import { NO_ACCOUNT_TEXT, toolErrorText } from "./tool-errors";
 import { INLINE_FILE_TOOLS, scrubInlineMedia } from "./media-scrub";
 import { takeUsageNotice } from "./usage-notice";
 import type { Env } from "./types";
-import { manageFeaturesWithAlias, meteringPhoneWithAlias, relayWithAliasSettled } from "./phone-alias";
+import { gatePhoneWithAlias, manageFeaturesWithAlias, meteringPhoneWithAlias, relayWithAliasSettled } from "./phone-alias";
 import { CloudMeter, REFUSED_CODE, meterRefusalText, type CloudGate } from "./meter";
 import {
   installManageResources,
@@ -612,7 +612,7 @@ export class RelayMCP extends McpAgent<Env> {
   private async disabledRefusal(tool: string): Promise<string | null> {
     const accountRef = this.getAccountRef();
     if (!accountRef) return null;
-    this.disabledGate ??= new DisabledGate({ env: this.env, phone: () => meteringPhoneWithAlias(this.env, accountRef) });
+    this.disabledGate ??= new DisabledGate({ env: this.env, phone: () => gatePhoneWithAlias(this.env, accountRef) });
     try {
       return await this.disabledGate.refusal(tool);
     } catch (error) {
@@ -625,7 +625,7 @@ export class RelayMCP extends McpAgent<Env> {
   private async disabledBlocked(): Promise<string | null> {
     const accountRef = this.getAccountRef();
     if (!accountRef) return null;
-    this.disabledGate ??= new DisabledGate({ env: this.env, phone: () => meteringPhoneWithAlias(this.env, accountRef) });
+    this.disabledGate ??= new DisabledGate({ env: this.env, phone: () => gatePhoneWithAlias(this.env, accountRef) });
     try {
       return await this.disabledGate.blocked();
     } catch (error) {

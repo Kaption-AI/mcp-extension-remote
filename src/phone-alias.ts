@@ -153,3 +153,11 @@ export async function meteringPhoneWithAlias(env: Pick<Env, "RELAY_ROOM" | "OAUT
   const alias = await aliasedRoom(env.OAUTH_KV, accountRef).catch(() => null);
   return alias ? env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(alias)).meteringPhone() : null;
 }
+
+/** mcp-usage-ledger.NO_ACCESS.1 — as meteringPhoneWithAlias, for the disabled-account check (RelayRoom.gatePhone). */
+export async function gatePhoneWithAlias(env: Pick<Env, "RELAY_ROOM" | "OAUTH_KV">, accountRef: string): Promise<string | null> {
+  const own = await env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(accountRef)).gatePhone();
+  if (own) return own;
+  const alias = await aliasedRoom(env.OAUTH_KV, accountRef).catch(() => null);
+  return alias ? env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(alias)).gatePhone() : null;
+}
