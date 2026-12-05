@@ -59,6 +59,7 @@ import {
 import { ledgerFor, type CloudBegin } from "./usage-ledger";
 import { shadowPhone } from "./ledger-windows";
 import { DISABLED_CODE, DisabledGate, RefusedKpi } from "./disabled-gate";
+import { creditsNoticeText, noticeResult, PLANS_URL, type NoticeReason } from "./billing-notice";
 import { normalizeMcpClient, sanitizeClientInfo, sanitizeClientName, type McpClientId, type McpClientInfo } from "./client";
 import { ledgerUsage, refusalFallback, usageLang, usageLine, usageMeta, usagePhone, type Usage, type UsageLang } from "./weekly-usage";
 
@@ -68,6 +69,8 @@ interface LedgerGate {
   /** The reservation to settle with the record (or give back when the call fails). */
   reservation: string | null;
   message: string | null;
+  /** mcp-billing-notice.SHAPE.4 — why it was refused and the link in the message (a refusal only). */
+  notice?: { reason: NoticeReason; url: string | null };
   usage: Usage | null;
   lang: UsageLang;
 }
@@ -386,14 +389,10 @@ export class RelayMCP extends McpAgent<Env> {
           this.recordUsage(usage, failure, Date.now() - started);
           // mcp-usage-ledger.NO_ACCESS.9 — counted in the KPIs as "refused: plan disabled" (capped per session).
           void this.refusedKpi(accountRef, tool.name);
-          if (tool.name === "kaption_help") {
-            return { content: [{ type: "text" as const, text: disabledText }], structuredContent: { result: { account_disabled: true, message: disabledText } } };
-          }
-          // mcp-usage-ledger.NO_ACCESS.8 — terminal: the words tell the assistant not to retry.
-          return {
-            content: [{ type: "text" as const, text: `Error: ${disabledText}` }],
-            isError: true,
-          };
+          // mcp-billing-notice.SHAPE.1-4 — a normal result (never isError), so ChatGPT and Claude show our words to the
+          // user instead of their own error; the instruction tells the assistant not to retry (mcp-usage-ledger.NO_ACCESS.7).
+          const notice = this.disabledGate?.notice() ?? { reason: "other" as const, url: null };
+          return noticeResult(disabledText, notice.reason, notice.url);
         }
         // mcp-usage-ledger.SINGLE.4 — an account rest-api holds to a weekly number has this call reserved in its ledger
         // before it runs and refused past the number; mcp-usage-pricing.USAGE.5 — a usage phone also learns what is left.
@@ -403,11 +402,9 @@ export class RelayMCP extends McpAgent<Env> {
         if (weekly?.state === "refused") {
           failure = { code: REFUSED_CODE };
           this.recordUsage(usage, failure, Date.now() - started);
-          return {
-            content: [{ type: "text" as const, text: `Error: ${weekly.message}` }],
-            isError: true,
-            ...(weekly.usage ? { _meta: usageMeta(weekly.usage)! } : {}),
-          };
+          // mcp-billing-notice.SHAPE.1, CREDITS.1 — a normal result with the credits notice.
+          const notice = weekly.notice ?? { reason: "credits" as const, url: null };
+          return noticeResult(weekly.message ?? refusalFallback(0, "month", "credits"), notice.reason, notice.url, weekly.usage ? { _meta: usageMeta(weekly.usage)! } : {});
         }
         // business-plans.MCP_LEDGER.4-7, MCP_ASYNC.1-6 — with the switches on, the account's ledger takes this call's
         // slot (and charges it past the allowance). In the common case the call is relayed at once and the reservation
@@ -416,10 +413,12 @@ export class RelayMCP extends McpAgent<Env> {
         if (usage.gate?.refusal) {
           failure = { code: REFUSED_CODE };
           this.recordUsage(usage, failure, Date.now() - started);
-          return {
-            content: [{ type: "text" as const, text: `Error: ${meterRefusalText(usage.gate.refusal.reason, usage.gate.refusal.allowance)}` }],
-            isError: true,
-          };
+          // mcp-billing-notice.SHAPE.1 — a credits refusal as a normal result; "unavailable" stays an error (retryable).
+          const text = meterRefusalText(usage.gate.refusal.reason, usage.gate.refusal.allowance);
+          if (usage.gate.refusal.reason === "unavailable") {
+            return { content: [{ type: "text" as const, text: `Error: ${text}` }], isError: true };
+          }
+          return noticeResult(text, "credits", null);
         }
         try {
           // Sanitize args for DO RPC — the MCP SDK may inject non-serializable
@@ -673,9 +672,19 @@ export class RelayMCP extends McpAgent<Env> {
       const usage = show ? ledgerUsage(begin.plan, window) : null;
       const lang = usageLang(begin.plan?.lang);
       if (begin.state === "refused") {
-        // mcp-overage-billing.LEDGER.3 — past the overage cap: the cap's words (rest-api's), else the plan's.
+        // mcp-overage-billing.LEDGER.3, mcp-billing-notice.CREDITS.3 — past the overage cap: the cap's words (rest-api's).
         const capped = begin.use?.reason === "cap" ? begin.plan?.overage?.message ?? null : null;
-        return { state: "refused", reservation: null, message: capped ?? begin.plan?.message ?? refusalFallback(begin.plan?.limit ?? 0, begin.plan?.period ?? "month", "credits"), usage, lang };
+        if (capped) return { state: "refused", reservation: null, message: capped, notice: { reason: "credits", url: null }, usage, lang };
+        // A blocked plan (the gate skipped): rest-api's own words for the blocked account.
+        if (begin.plan?.tier === "blocked" && begin.plan.message) {
+          return { state: "refused", reservation: null, message: begin.plan.message, notice: { reason: "other", url: begin.plan.plansUrl ?? null }, usage, lang };
+        }
+        // mcp-billing-notice.CREDITS.1-2 — how many, when they reset, where to upgrade, in the account's language.
+        const url = begin.plan?.plansUrl ?? PLANS_URL;
+        const message = begin.plan
+          ? creditsNoticeText({ limit: begin.plan.limit ?? 0, period: begin.plan.period, resetsAt: begin.use?.resetsAt ?? window?.to ?? null, lang: begin.plan.lang, url })
+          : refusalFallback(0, "month", "credits");
+        return { state: "refused", reservation: null, message, notice: { reason: "credits", url }, usage, lang };
       }
       return { state: "run", reservation: begin.reserved ? actionId : null, message: null, usage, lang };
     } catch (error) {

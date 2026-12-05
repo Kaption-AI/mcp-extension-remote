@@ -31,6 +31,7 @@ import { UsageLedger, type SqlLike } from "./usage-ledger";
 import { hourOf } from "./usage";
 import { FakeKV } from "./test-support/fake-kv";
 import type { Env } from "./types";
+import { noticeOf } from "./test-support/notice";
 
 const PHONE = "17373427172";
 const SECRET = "phone-ref-secret";
@@ -198,8 +199,8 @@ describe("mcp-overage-billing.LEDGER extra actions on the ledger", () => {
     const w = await world();
     for (let i = 0; i < 6; i++) expect((await w.tool("query", { action: "chats" })).isError).toBeFalsy();
     const res = await w.tool("query", { action: "chats" });
-    expect(res.isError).toBe(true);
-    expect(res.content[0].text).toBe(`Error: ${CAP_WORDS}`);
+    // mcp-billing-notice.CREDITS.3 — the cap's words, as a notice.
+    expect(noticeOf(res)).toBe(CAP_WORDS);
     expect(await readOverage(w)).toMatchObject({ calls: 4, amount_mc: 5000, pending: 0, cap_mc: 5000, carried_mc: 0, bill: null });
     expect(await w.week()).toMatchObject({ counted: 6 });
   });
@@ -208,7 +209,8 @@ describe("mcp-overage-billing.LEDGER extra actions on the ledger", () => {
     vi.stubGlobal("fetch", restApi(planAnswer({ tier: "lifetime", limit: 2 })).fetcher);
     const w = await world();
     for (let i = 0; i < 2; i++) expect((await w.tool("query", { action: "chats" })).isError).toBeFalsy();
-    expect((await w.tool("query", { action: "chats" })).content[0].text).toBe(`Error: ${REFUSAL}`);
+    // mcp-billing-notice.CREDITS.1 — the plan's number, its reset day and the upgrade link.
+    expect(noticeOf(await w.tool("query", { action: "chats" }))).toMatch(/^You've used your 2 Claude and ChatGPT credits this week; they reset on [A-Z][a-z]+ \d+\. Upgrade: https:\/\/kaptionai\.com\//);
     expect(await readOverage(w)).toMatchObject({ calls: 0, amount_mc: 0 });
   });
 
