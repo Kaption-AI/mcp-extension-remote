@@ -3,6 +3,7 @@
  * features/mcp/mcp-usage-ledger.feature.yaml - MODEL.2-4, PLAN.1-5, SHADOW.1-3). Pure helpers: no Durable Object
  * runtime, no network (the rest-api client at the bottom takes its fetch as an argument).
  */
+import { noticeLang, safeNoticeUrl } from "./billing-notice";
 import { DAY_MS, dayOf, monthOf, monthRange, type UsagePath } from "./usage";
 import { UNCOUNTED_TOOLS } from "./weekly-usage";
 import { creditsOf } from "./credits";
@@ -163,8 +164,13 @@ export interface LedgerPlan {
   enforce: boolean;
   /** mcp-usage-ledger.SINGLE.3 — the refusal words rest-api wrote (the plans link inside), or null. */
   message: string | null;
-  /** en | es | pt for the usage line (mcp-usage-pricing.USAGE.4), or null. */
+  /**
+   * The account's language, or null: one of the app's locales (mcp-billing-notice.CREDITS.2); the usage line reads only
+   * en, es and pt of it (mcp-usage-pricing.USAGE.4, anything else English).
+   */
   lang: string | null;
+  /** mcp-billing-notice.CREDITS.1 — where the user upgrades (rest-api's plans_url), or null/absent. */
+  plansUrl?: string | null;
   /**
    * mcp-usage-ledger.KALLY_COUNT.2-3 — Kally's data calls count toward this account's number (KALLY_COUNTS_MCP on for
    * the phone). Only an explicit true; absent (older rest-api, flag off) means not counted.
@@ -224,10 +230,11 @@ export function parsePlan(d: unknown): LedgerPlan | null {
   const enforce = (v.enforce === true || enforcedBy === "week_ledger" || enforcedBy === "ledger") && limit !== null &&
     (period === "week" || (period === "month" && (!!overage || (unit === "credits" && v.enforce === true))));
   const message = typeof v.message === "string" && v.message.trim() ? v.message.slice(0, 2000) : null;
-  const lang = v.lang === "en" || v.lang === "es" || v.lang === "pt" ? v.lang : null;
+  const lang = noticeLang(v.lang);
+  const plansUrl = safeNoticeUrl(v.plans_url);
   const kallyCounts = v.kally_counts === true; // mcp-usage-ledger.KALLY_COUNT.2
   const since = sinceOf(v.since);
-  return { tier: v.tier as PlanTier, period, limit, pool, enforcedBy, ttlSeconds: ttl, enforce, message, lang, kallyCounts, overage, unit, since };
+  return { tier: v.tier as PlanTier, period, limit, pool, enforcedBy, ttlSeconds: ttl, enforce, message, lang, plansUrl, kallyCounts, overage, unit, since };
 }
 
 /** mcp-usage-ledger.PLAN.1, PLAN.5 — the plan from rest-api, or null when it cannot answer (the caller fails open). */

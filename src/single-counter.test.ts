@@ -31,6 +31,7 @@ import { UsageLedger, type SqlLike } from "./usage-ledger";
 import { hourOf } from "./usage";
 import { FakeKV } from "./test-support/fake-kv";
 import type { Env } from "./types";
+import { noticeOf } from "./test-support/notice";
 
 const PHONE = "17373427172";
 const SECRET = "phone-ref-secret";
@@ -188,8 +189,8 @@ describe("mcp-usage-ledger.SINGLE one counter for every road", () => {
     // Cloud 21st: refused, never reaches the extension, recorded as refused.
     const before = w.room.calls.length;
     const res = await w.tool("query", { action: "chats" });
-    expect(res.isError).toBe(true);
-    expect(res.content[0].text).toBe(`Error: ${REFUSAL}`);
+    // mcp-billing-notice.CREDITS.1 — a notice with the number, the reset day and the upgrade link.
+    expect(noticeOf(res)).toMatch(/^You've used your 20 Claude and ChatGPT credits this week; they reset on [A-Z][a-z]+ \d+\. Upgrade: https:\/\/kaptionai\.com\//);
     expect(w.room.calls.length).toBe(before);
     // Local 21st: 402 with "0 left", nothing counted.
     const local = await reserveLocal(w, { actionIds: ["mcp:local-call-x001"] });
@@ -338,7 +339,7 @@ describe("mcp-usage-ledger.KALLY_COUNT the KALLY_COUNTS_MCP switch", () => {
     expect(await w.week()).toMatchObject({ counted: 19, kally: 50 });
     // The 20th cloud action still runs; the 21st is refused as before.
     expect((await w.tool("query", { action: "chats" })).isError).toBeFalsy();
-    expect((await w.tool("query", { action: "chats" })).isError).toBe(true);
+    noticeOf(await w.tool("query", { action: "chats" }));
   });
 
   it("mcp-usage-ledger.KALLY_COUNT.4 — flag on (kally_counts true): a Kally read adds 1 to the week count", async () => {
@@ -395,6 +396,9 @@ describe("mcp-usage-ledger.SINGLE pure rules", () => {
     expect(parsePlan(planAnswer({ enforce: undefined, enforced_by: "week_ledger" }))!.enforce).toBe(true);
     expect(parsePlan(planAnswer({ enforce: undefined, enforced_by: "none" }))!.enforce).toBe(false);
     expect(parsePlan(planAnswer({ tier: "pro", period: "month", limit: 250, enforce: true }))!.enforce).toBe(false);
-    expect(parsePlan(planAnswer({ lang: "fr", message: 7 }))).toMatchObject({ lang: null, message: null });
+    expect(parsePlan(planAnswer({ lang: "xx", message: 7 }))).toMatchObject({ lang: null, message: null });
+    // mcp-billing-notice.CREDITS.2 — any of the app's locales; CREDITS.1 — only a kaptionai.com link.
+    expect(parsePlan(planAnswer({ lang: "fr", plans_url: "https://kaptionai.com/pay/mcp/abc/" }))).toMatchObject({ lang: "fr", plansUrl: "https://kaptionai.com/pay/mcp/abc/" });
+    expect(parsePlan(planAnswer({ plans_url: "https://evil.example/pay" }))!.plansUrl).toBeNull();
   });
 });

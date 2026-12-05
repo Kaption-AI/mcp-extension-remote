@@ -23,6 +23,7 @@ vi.mock("./otp", () => ({
 import { RelayMCP } from "./relay-mcp";
 import { DISABLED_ALLOWED_TOOLS, DisabledGate, REFUSED_KPI_PER_HOUR, RefusedKpi, fetchAccess, gatedPhone } from "./disabled-gate";
 import { FakeKV } from "./test-support/fake-kv";
+import { noticeOf } from "./test-support/notice";
 
 const OWNER = "17373427172";
 const PRO = "17370000002";
@@ -96,9 +97,9 @@ describe("disabled-gating on the cloud relay", () => {
     vi.stubGlobal("fetch", rest.fetcher);
     const { client, room } = await session(OWNER, OWNER);
     const res = await call(client, "query", { action: "chats" });
-    expect(res.isError).toBe(true);
-    expect(res.content[0].text).toBe(`Error: ${MESSAGE}`);
-    expect(res.content[0].text).toContain("https://kaptionai.com/pricing");
+    // mcp-billing-notice.SHAPE.1-4 — a normal result with rest-api's words, shown to the user (ChatGPT replaced tool errors).
+    expect(noticeOf(res)).toBe(MESSAGE);
+    expect(res.structuredContent.result.kaption_notice).toEqual({ reason: "other", url: "https://kaptionai.com/pricing", message: MESSAGE });
     expect(room.calls).toEqual([]);
     // The answer is kept for its ttl: a second call is refused without asking again.
     await call(client, "send_message", { to: "x", text: "y" });
@@ -160,14 +161,77 @@ describe("disabled-gating on the cloud relay", () => {
   });
 });
 
+describe("mcp-billing-notice on the cloud relay", () => {
+  const PAY = "Your last Kaption payment didn't go through, so Claude and ChatGPT can't use Kaption right now. Update your card here: https://invoice.stripe.com/i/acct_1/inv_1 — it works again about 2 minutes after paying.";
+
+  function restWith(answer: Record<string, unknown>) {
+    const kpis: any[] = [];
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/v4/report-kpi")) {
+        kpis.push(JSON.parse(String(init?.body)));
+        return Response.json({ status: "success" });
+      }
+      return Response.json(answer);
+    });
+    return { fetcher, kpis };
+  }
+
+  it("mcp-billing-notice.SHAPE.1-4, REASON.1-2 a payment problem: a normal result with the invoice link, recorded and counted as refused", async () => {
+    const rest = restWith({ blocked: true, code: "account_disabled", reason: "payment", message: PAY, url: "https://invoice.stripe.com/i/acct_1/inv_1", plans_url: "https://invoice.stripe.com/i/acct_1/inv_1", ttl_seconds: 120 });
+    vi.stubGlobal("fetch", rest.fetcher);
+    const { client, room } = await session(OWNER, OWNER);
+    const res = await call(client, "query", { action: "chats" });
+    expect(noticeOf(res)).toBe(PAY);
+    expect(res.structuredContent.result.kaption_notice).toEqual({ reason: "payment", url: "https://invoice.stripe.com/i/acct_1/inv_1", message: PAY });
+    expect(room.calls).toEqual([]);
+    // mcp-billing-notice.SHAPE.5 — still counted as a refusal of a blocked account.
+    await vi.waitFor(() => expect(rest.kpis.length).toBe(1));
+    expect(rest.kpis[0]).toMatchObject({ event: "mcp-relay-refused-disabled", errorCode: "plan-limit" });
+  });
+
+  it("mcp-billing-notice.SHAPE.2 tools/list is never refused for a blocked account", async () => {
+    vi.stubGlobal("fetch", restWith({ blocked: true, reason: "other", message: "x", ttl_seconds: 120 }).fetcher);
+    const { client } = await session(OWNER, OWNER);
+    const listed = await client.listTools();
+    expect(listed.tools.length).toBeGreaterThan(5);
+  });
+
+  it("mcp-billing-notice.REASON.4-5 a link that is not ours is dropped; a ban has no link", async () => {
+    const a = await fetchAccess({ INTERNAL_API_BASE_URL: "https://api.test", INTERNAL_API_KEY: "key", DISABLED_FULL_GATING_PHONES: "*" } as any, OWNER,
+      (async () => Response.json({ blocked: true, reason: "payment", message: "m", url: "https://evil.example/x", plans_url: "http://kaptionai.com/x", ttl_seconds: 120 })) as any);
+    expect(a).toMatchObject({ blocked: true, reason: "payment", url: null });
+    const b = await fetchAccess({ INTERNAL_API_BASE_URL: "https://api.test", INTERNAL_API_KEY: "key", DISABLED_FULL_GATING_PHONES: "*" } as any, OWNER,
+      (async () => Response.json({ blocked: true, reason: "other", message: "m", url: null, plans_url: "https://kaptionai.com/pricing", ttl_seconds: 120 })) as any);
+    expect(b).toMatchObject({ reason: "other", url: null, ttlSeconds: 120 });
+  });
+
+  it("mcp-billing-notice.KEEP.2 a blocked answer is kept 2 minutes, then asked again (a payment lifts it)", async () => {
+    let now = 1_000_000;
+    let blocked = true;
+    const gate = new DisabledGate({
+      env: { INTERNAL_API_BASE_URL: "https://api.test", INTERNAL_API_KEY: "key", DISABLED_FULL_GATING_PHONES: "*" } as any,
+      phone: async () => OWNER,
+      fetch: (async () => Response.json(blocked ? { blocked: true, reason: "payment", message: PAY, url: "https://invoice.stripe.com/i/acct_1/inv_1", ttl_seconds: 120 } : { blocked: false, ttl_seconds: 600 })) as any,
+      now: () => now,
+    });
+    expect(await gate.refusal("query")).toBe(PAY);
+    expect(gate.notice()).toEqual({ reason: "payment", url: "https://invoice.stripe.com/i/acct_1/inv_1" });
+    blocked = false;
+    now += 119_000;
+    expect(await gate.refusal("query")).toBe(PAY);
+    now += 2_000;
+    expect(await gate.refusal("query")).toBeNull();
+    expect(gate.notice()).toBeNull();
+  });
+});
+
 describe("mcp-usage-ledger.NO_ACCESS on the cloud relay", () => {
   it("mcp-usage-ledger.NO_ACCESS.7 kaption_help of a blocked account is answered by the relay without an error (no retry loop)", async () => {
     const rest = restApi([OWNER]);
     vi.stubGlobal("fetch", rest.fetcher);
     const { client, room } = await session(OWNER, "*");
     const res = await call(client, "kaption_help", { action: "list" });
-    expect(res.isError).toBeFalsy();
-    expect(res.content[0].text).toBe(MESSAGE);
+    expect(noticeOf(res)).toBe(MESSAGE);
     expect(room.calls).toEqual([]);
     await vi.waitFor(() => expect(rest.kpis.length).toBe(1));
     expect(JSON.parse(rest.kpis[0].feedbackComment)).toMatchObject({ tool: "kaption_help" });

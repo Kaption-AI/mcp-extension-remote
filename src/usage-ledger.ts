@@ -103,6 +103,8 @@ const PLAN_COLUMNS = [
   // mcp-usage-ledger.CREDITS.1-2 — the plan's unit ("credits", or null: actions) and its since day (epoch ms).
   `ALTER TABLE plan_cache ADD COLUMN unit TEXT`,
   `ALTER TABLE plan_cache ADD COLUMN since INTEGER`,
+  // mcp-billing-notice.CREDITS.1 — the account's upgrade link.
+  `ALTER TABLE plan_cache ADD COLUMN plans_url TEXT`,
 ];
 
 /** mcp-usage-ledger.CREDITS.4 — a reservation's credits (rows from before it count 1, as they did). */
@@ -415,6 +417,7 @@ export class LedgerStore {
         enforce: Number(r.enforce ?? 0) === 1,
         message: r.message ? String(r.message) : null,
         lang: r.lang ? String(r.lang) : null,
+        plansUrl: r.plans_url ? String(r.plans_url) : null,
         kallyCounts: Number(r.kally_counts ?? 0) === 1,
         overage: overageFromCache(r.overage),
         unit: r.unit === "credits" ? "credits" : "actions",
@@ -425,15 +428,16 @@ export class LedgerStore {
 
   setPlan(plan: LedgerPlan, now: number): void {
     this.sql.exec(
-      `INSERT INTO plan_cache (id, fetched_at, ttl_s, tier, period, lim, pool_ref, pool_numbers, enforced_by, enforce, message, lang, kally_counts, overage, unit, since)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO plan_cache (id, fetched_at, ttl_s, tier, period, lim, pool_ref, pool_numbers, enforced_by, enforce, message, lang, kally_counts, overage, unit, since, plans_url)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET fetched_at = excluded.fetched_at, ttl_s = excluded.ttl_s, tier = excluded.tier,
          period = excluded.period, lim = excluded.lim, pool_ref = excluded.pool_ref, pool_numbers = excluded.pool_numbers,
          enforced_by = excluded.enforced_by, enforce = excluded.enforce, message = excluded.message, lang = excluded.lang,
-         kally_counts = excluded.kally_counts, overage = excluded.overage, unit = excluded.unit, since = excluded.since`,
+         kally_counts = excluded.kally_counts, overage = excluded.overage, unit = excluded.unit, since = excluded.since,
+         plans_url = excluded.plans_url`,
       now, plan.ttlSeconds, plan.tier, plan.period, plan.limit, plan.pool?.ref ?? null, plan.pool?.numbers ?? null, plan.enforcedBy,
       plan.enforce ? 1 : 0, plan.message ?? null, plan.lang ?? null, plan.kallyCounts ? 1 : 0, plan.overage ? JSON.stringify(plan.overage) : null,
-      plan.unit === "credits" ? "credits" : null, plan.since ?? null,
+      plan.unit === "credits" ? "credits" : null, plan.since ?? null, plan.plansUrl ?? null,
     );
   }
 

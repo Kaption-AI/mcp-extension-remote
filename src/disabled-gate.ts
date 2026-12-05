@@ -11,6 +11,7 @@
  * The plans, checkout and help tools keep answering (MCP.2) so the assistant can tell the user how to come back.
  */
 import type { Env } from "./types";
+import { safeNoticeUrl, type NoticeReason } from "./billing-notice";
 
 /** disabled-gating.MCP.2 */
 export const DISABLED_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
@@ -21,8 +22,8 @@ export const DISABLED_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "get_api_info",
 ]);
 export const DISABLED_PLANS_URL = "https://kaptionai.com/pricing";
-/** disabled-gating.MCP.1 — used when rest-api's answer carries no message of its own. */
-export const DISABLED_FALLBACK_TEXT = `This Kaption account is disabled, so Claude and ChatGPT actions are not available. Tell the user to choose a plan at ${DISABLED_PLANS_URL} (or in Kaption on WhatsApp Web, Your Plan) to use them again. Do not retry this or call other Kaption tools until the user has an active plan.`;
+/** disabled-gating.MCP.1 — used when rest-api's answer carries no message of its own (shown to the user, SHAPE.3). */
+export const DISABLED_FALLBACK_TEXT = `Your Kaption plan is not active, so Claude and ChatGPT can't use Kaption right now. Choose a plan here: ${DISABLED_PLANS_URL} — it works again about 2 minutes after paying.`;
 /** Recorded in the usage ledger as a refused call (usage.ts outcomeOf). */
 export const DISABLED_CODE = "refused";
 const DEFAULT_TTL_S = 600;
@@ -54,6 +55,10 @@ export interface AccessAnswer {
    * WEEKLY_PLAN_LIMITS. The relay then counts each cloud call on the weekly ledger (weekly-usage.ts beginUse).
    */
   weekly: boolean;
+  /** mcp-billing-notice.REASON.5 — why the account is blocked (payment, free_over, other), when rest-api says. */
+  reason?: NoticeReason | null;
+  /** mcp-billing-notice.REASON.2-3 — the payment or subscribe link inside the message, when rest-api gives one. */
+  url?: string | null;
 }
 
 /** disabled-gating.MCP.3 — rest-api's answer, or null when it cannot answer (MCP.5). */
@@ -71,11 +76,13 @@ export async function fetchAccess(env: GateEnv, phone: string, fetchImpl: typeof
       console.warn(`[disabled-gate] access answered ${res.status}`);
       return null;
     }
-    const d = (await res.json().catch(() => null)) as { blocked?: unknown; message?: unknown; ttl_seconds?: unknown; weekly?: unknown; code?: unknown } | null;
+    const d = (await res.json().catch(() => null)) as { blocked?: unknown; message?: unknown; ttl_seconds?: unknown; weekly?: unknown; code?: unknown; reason?: unknown; url?: unknown; plans_url?: unknown } | null;
     if (!d || typeof d.blocked !== "boolean") return null;
     const ttl = typeof d.ttl_seconds === "number" && Number.isInteger(d.ttl_seconds) && d.ttl_seconds >= 30 && d.ttl_seconds <= 86_400 ? d.ttl_seconds : DEFAULT_TTL_S;
     const weekly = d.weekly === true || d.code === "weekly-limit-reached";
-    return { blocked: d.blocked, message: typeof d.message === "string" && d.message ? d.message : null, ttlSeconds: ttl, weekly };
+    const reason = d.reason === "payment" || d.reason === "free_over" || d.reason === "other" ? d.reason : null;
+    const url = safeNoticeUrl(d.url) ?? (reason === "other" ? null : safeNoticeUrl(d.plans_url));
+    return { blocked: d.blocked, message: typeof d.message === "string" && d.message ? d.message.slice(0, 2000) : null, ttlSeconds: ttl, weekly, reason, url };
   } catch (error) {
     console.warn("[disabled-gate] access failed:", error instanceof Error ? error.message : String(error));
     return null;
@@ -141,6 +148,17 @@ export class DisabledGate {
   weekly(): boolean {
     const now = (this.deps.now ?? Date.now)();
     return !!this.view && this.view.until > now && this.view.answer.weekly;
+  }
+
+  /**
+   * mcp-billing-notice.SHAPE.4 — the reason and link of the last blocked answer (still within its ttl), for the result's
+   * structuredContent; null when not blocked.
+   */
+  notice(): { reason: NoticeReason; url: string | null } | null {
+    const now = (this.deps.now ?? Date.now)();
+    if (!this.view || this.view.until <= now || !this.view.answer.blocked) return null;
+    const a = this.view.answer;
+    return { reason: a.reason ?? (a.message ? "other" : "free_over"), url: a.url ?? (a.message ? null : DISABLED_PLANS_URL) };
   }
 
   private text(answer: AccessAnswer): string | null {

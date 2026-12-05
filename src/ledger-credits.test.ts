@@ -35,6 +35,7 @@ import { isToolName, usageKind } from "./usage";
 
 import { FakeKV } from "./test-support/fake-kv";
 import type { Env } from "./types";
+import { noticeOf } from "./test-support/notice";
 
 const PHONE = "17373427172";
 const SECRET = "phone-ref-secret";
@@ -254,7 +255,8 @@ describe("mcp-usage-ledger.CREDITS a credits month", () => {
     // The 101st credit: refused with rest-api's words, nothing counted.
     const before = w.room.calls.length;
     const res = await w.tool("query", { entity: "messages" });
-    expect(res.isError).toBe(true);
+    // mcp-billing-notice.CREDITS.1 — how many, when they reset, where to upgrade.
+    expect(noticeOf(res)).toMatch(/^You've used your 100 Claude and ChatGPT credits this month; they reset on [A-Z][a-z]+ 1\. Upgrade: https:\/\//);
     expect(w.room.calls.length).toBe(before);
     expect(await (await reserveLocal(w, { actionIds: ["mcp:local-call-x001"] })).json()).toMatchObject({ ok: false, counted: 0, used: 100, left: 0 });
     // The read API answers the same credits.
