@@ -54,7 +54,9 @@ function fakeRoom(phone: string) {
   const room = {
     calls: [] as string[],
     async watchManage() { return { manage_kaption: true, plans: true }; },
-    async meteringPhone() { return phone; },
+    // mcp-usage-ledger.NO_ACCESS.1 — the gate asks with the room's gate phone (never the metering one, off in production).
+    async meteringPhone() { return null; },
+    async gatePhone() { return phone; },
     async handleMcpRequestSettled(method: string) {
       room.calls.push(method);
       if (method === "kaption_plans") return { ok: true, result: { plans: [], message: "Here are the plans." } };

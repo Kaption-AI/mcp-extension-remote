@@ -185,6 +185,29 @@ describe("business-plans.MCP_LEDGER.9, MCP_LEDGER.16 the metered marker and the 
   });
 });
 
+describe("mcp-usage-ledger.NO_ACCESS.1 the disabled-account check has the phone even with metering off", () => {
+  it("mcp-usage-ledger.NO_ACCESS.1 — with DISABLED_FULL_GATING_PHONES set and metering off, the gate phone is sealed and the metering phone is not", async () => {
+    const ws = socket({ authenticated: false, accountRef: null, room: "acct_test", openedAt: Date.now() });
+    const ctx = { getWebSockets: () => [ws], acceptWebSocket: () => undefined };
+    const r = new RelayRoom(ctx as any, { JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "z", DISABLED_FULL_GATING_PHONES: "*" } as any);
+    await r.webSocketMessage(ws as any, JSON.stringify({ type: "auth", jwt: "a.b.c" }));
+    await flush();
+    expect((ws.attachment as any).gateSeal).toMatch(/^sealed:/);
+    expect((ws.attachment as any).phoneSeal).toBeUndefined();
+    expect(await r.gatePhone()).toBe("15555550123");
+    expect(await r.meteringPhone()).toBeNull();
+  });
+
+  it("mcp-usage-ledger.NO_ACCESS.1 — with no gating list and metering off nothing is sealed", async () => {
+    const ws = socket({ authenticated: false, accountRef: null, room: "acct_test", openedAt: Date.now() });
+    const ctx = { getWebSockets: () => [ws], acceptWebSocket: () => undefined };
+    const r = new RelayRoom(ctx as any, { JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "z" } as any);
+    await r.webSocketMessage(ws as any, JSON.stringify({ type: "auth", jwt: "a.b.c" }));
+    await flush();
+    expect(await r.gatePhone()).toBeNull();
+  });
+});
+
 describe("mcp-local-hub-growth.CLIENT.3 the calling AI app travels beside the call", () => {
   it("mcp-local-hub-growth.CLIENT.3 — a call with a client carries client {name, version} at the top level beside kaption, outside params", async () => {
     const ext = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });

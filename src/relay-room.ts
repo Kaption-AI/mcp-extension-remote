@@ -27,6 +27,7 @@ import {
   validateJwt,
 } from "./otp";
 import { rememberPhoneAlias } from "./phone-alias";
+import { gatingConfigured } from "./disabled-gate";
 import { readManageFeatures, visibleManageTools, type ManageFeatures } from "./manage-kaption";
 import { replyToVisible } from "./reply-to";
 import { sendLimitsVisible } from "./send-limits";
@@ -140,6 +141,11 @@ interface WsAttachment {
    * lives, so the ledger can ask rest-api about the account. Never stored anywhere else.
    */
   phoneSeal?: string;
+  /**
+   * mcp-usage-ledger.NO_ACCESS.1 (Kaption-AI monorepo) — the same sealed phone for the disabled-account check only
+   * (disabled-gating.MCP.1), kept while DISABLED_FULL_GATING_PHONES lists anyone, whatever the metering switch says.
+   */
+  gateSeal?: string;
   /** mcp-bridge-resume.RELAY_FALLBACK.1 — when this socket last sent anything (ping included), to SEEN_WRITE_MS. */
   seenAt?: number;
 }
@@ -955,11 +961,18 @@ export class RelayRoom extends DurableObject<Env> {
 
   /** business-plans.MCP_LEDGER.16 — seals the phone into the socket's attachment (only when metering is on). */
   private async rememberPhoneSeal(ws: WebSocket | null, phone: string): Promise<void> {
-    if (!ws || this.env.MCP_OVERAGE_LEDGER !== "on" || !this.env.EPHEMERAL_STATE_SECRET) return;
+    if (!ws || !this.env.EPHEMERAL_STATE_SECRET) return;
+    const metering = this.env.MCP_OVERAGE_LEDGER === "on";
+    // mcp-usage-ledger.NO_ACCESS.1 — before this the phone was sealed only with metering on (off in production), so
+    // the disabled-account check never had a phone and let every call run.
+    const gate = gatingConfigured(this.env);
+    if (!metering && !gate) return;
     try {
       const seal = await sealState({ phone }, 7 * 24 * 3600, this.env.EPHEMERAL_STATE_SECRET);
       const current = this.readWsAttachment(ws);
-      if (current?.authenticated) this.setWsAttachment(ws, { ...current, phoneSeal: seal });
+      if (current?.authenticated) {
+        this.setWsAttachment(ws, { ...current, ...(metering ? { phoneSeal: seal } : {}), ...(gate ? { gateSeal: seal } : {}) });
+      }
     } catch (e) {
       console.error("[RelayRoom] phone seal failed:", e instanceof Error ? e.message : e);
     }
@@ -969,6 +982,20 @@ export class RelayRoom extends DurableObject<Env> {
    * business-plans.MCP_LEDGER.16 — the phone of the extension that serves this room's calls, for the usage ledger's
    * questions to rest-api; null when none is connected (or it signed in without a phone).
    */
+  /**
+   * mcp-usage-ledger.NO_ACCESS.1, disabled-gating.MCP.1 — the phone of the extension that serves this room's calls, for
+   * the disabled-account check only (never the meter); null when none is connected or it signed in without a phone.
+   */
+  async gatePhone(): Promise<string | null> {
+    this.restoreFromHibernation();
+    const target = this.servingSocket();
+    const att = target ? this.readWsAttachment(target) : undefined;
+    const seal = att?.gateSeal ?? att?.phoneSeal;
+    if (!seal || !this.env.EPHEMERAL_STATE_SECRET) return null;
+    const opened = await openState<{ phone?: string }>(seal, this.env.EPHEMERAL_STATE_SECRET).catch(() => null);
+    return typeof opened?.phone === "string" ? opened.phone : null;
+  }
+
   async meteringPhone(): Promise<string | null> {
     this.restoreFromHibernation();
     const target = this.servingSocket();

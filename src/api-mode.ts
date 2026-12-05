@@ -58,7 +58,7 @@ import { DisabledGate, RefusedKpi } from "./disabled-gate";
 import { MANAGE_TOOL_FEATURE, type ManageFeatures } from "./manage-kaption";
 import { INLINE_FILE_TOOLS, scrubInlineMedia } from "./media-scrub";
 import { deriveAccountRef, validateJwt } from "./otp";
-import { manageFeaturesWithAlias, meteringPhoneWithAlias, relayWithAliasSettled } from "./phone-alias";
+import { gatePhoneWithAlias, manageFeaturesWithAlias, meteringPhoneWithAlias, relayWithAliasSettled } from "./phone-alias";
 import { problem } from "./problem";
 import { readSlidingCounter, writeSlidingCounter } from "./rate-limit";
 import { routeToolCall } from "./tools";
@@ -328,7 +328,7 @@ export async function executeApiTool(
   const ledgerOn = env.USAGE_LEDGER_ENABLED !== "off" && !!env.USAGE_LEDGER;
   try {
     // api-mode.CREDITS.3 — a blocked account's call is refused like its Claude and ChatGPT calls.
-    const gate = new DisabledGate({ env, phone: () => meteringPhoneWithAlias(env, accountRef) });
+    const gate = new DisabledGate({ env, phone: () => gatePhoneWithAlias(env, accountRef) });
     const disabled = await gate.refusal(tool).catch(() => null);
     if (disabled) {
       failure = { code: "refused" };
