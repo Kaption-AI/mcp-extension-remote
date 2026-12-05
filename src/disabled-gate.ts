@@ -66,13 +66,18 @@ export async function fetchAccess(env: GateEnv, phone: string, fetchImpl: typeof
       body: JSON.stringify({ phone }),
       signal: AbortSignal.timeout(5_000),
     });
-    if (res.status !== 200) return null;
+    if (res.status !== 200) {
+      // mcp-usage-ledger.NO_ACCESS.2 — a failed answer lets the call run (disabled-gating.MCP.5); say why (no phone).
+      console.warn(`[disabled-gate] access answered ${res.status}`);
+      return null;
+    }
     const d = (await res.json().catch(() => null)) as { blocked?: unknown; message?: unknown; ttl_seconds?: unknown; weekly?: unknown; code?: unknown } | null;
     if (!d || typeof d.blocked !== "boolean") return null;
     const ttl = typeof d.ttl_seconds === "number" && Number.isInteger(d.ttl_seconds) && d.ttl_seconds >= 30 && d.ttl_seconds <= 86_400 ? d.ttl_seconds : DEFAULT_TTL_S;
     const weekly = d.weekly === true || d.code === "weekly-limit-reached";
     return { blocked: d.blocked, message: typeof d.message === "string" && d.message ? d.message : null, ttlSeconds: ttl, weekly };
-  } catch {
+  } catch (error) {
+    console.warn("[disabled-gate] access failed:", error instanceof Error ? error.message : String(error));
     return null;
   }
 }
@@ -114,7 +119,10 @@ export class DisabledGate {
       phone = null;
     }
     this.phone = phone;
-    if (!phone) return null;
+    if (!phone) {
+      console.warn("[disabled-gate] no metering phone for this session: not checked");
+      return null;
+    }
     if (!gatedPhone(phone, this.deps.env)) {
       // Outside the rollout: nothing is asked; the room is not looked up again for a while.
       this.view = { answer: { blocked: false, message: null, ttlSeconds: DEFAULT_TTL_S, weekly: false }, until: now + DEFAULT_TTL_S * 1000 };
