@@ -991,7 +991,12 @@ export class RelayRoom extends DurableObject<Env> {
     const target = this.servingSocket();
     const att = target ? this.readWsAttachment(target) : undefined;
     const seal = att?.gateSeal ?? att?.phoneSeal;
-    if (!seal || !this.env.EPHEMERAL_STATE_SECRET) return null;
+    if (!seal || !this.env.EPHEMERAL_STATE_SECRET) {
+      // Diagnostics only (no phone, no account): why the disabled check has no phone for this room.
+      const ageMin = typeof att?.authAt === "number" ? Math.round((Date.now() - att.authAt) / 60_000) : null;
+      console.warn(`[disabled-gate] room without gate phone: socket=${target ? "yes" : "none"} authenticated=${att?.authenticated === true} authAgeMin=${ageMin}`);
+      return null;
+    }
     const opened = await openState<{ phone?: string }>(seal, this.env.EPHEMERAL_STATE_SECRET).catch(() => null);
     return typeof opened?.phone === "string" ? opened.phone : null;
   }
