@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { canonicalOf, clearLiveGuideCache, withLiveGuide } from './live-guide';
+import { canonicalOf, clearLiveGuideCache, usablePage, withLiveGuide } from './live-guide';
 
 const STALE = {
   id: 'pricing',
@@ -64,5 +64,20 @@ describe('mcp-manage-kaption.HELP.5 kaption_help read answers the live page', ()
     expect(await withLiveGuide({ action: 'read' }, elsewhere, fetchImpl)).toBe(elsewhere);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(canonicalOf(STALE.text)).toBe('https://kaptionai.com/pricing/');
+  });
+});
+
+describe('mcp-manage-kaption.HELP.6 connection guides may name the assistant app they connect', () => {
+  const body = (canonical: string, line: string) => `# Title\n\nCanonical: ${canonical}\n\n${line}\n`;
+
+  it('mcp-manage-kaption.HELP.6 /mcp/gemini/ and /mcp/le-chat/ may say Gemini and Mistral', () => {
+    expect(usablePage(body('https://kaptionai.com/mcp/gemini/', 'Add Kaption to Gemini.'), 'https://kaptionai.com/mcp/gemini/')).toContain('Gemini');
+    expect(usablePage(body('https://kaptionai.com/mcp/le-chat/', 'Add Kaption to Mistral Le Chat.'), 'https://kaptionai.com/mcp/le-chat/')).toContain('Mistral');
+    expect(usablePage(body('https://kaptionai.com/mcp/', '- [Gemini](https://kaptionai.com/mcp/gemini/)'), 'https://kaptionai.com/mcp/')).toContain('Gemini');
+  });
+
+  it('mcp-manage-kaption.HELP.6 other pages, and other model names, are still refused', () => {
+    expect(usablePage(body('https://kaptionai.com/pricing/', 'Runs on Gemini.'), 'https://kaptionai.com/pricing/')).toBeNull();
+    expect(usablePage(body('https://kaptionai.com/mcp/gemini/', 'Transcribed by Whisper.'), 'https://kaptionai.com/mcp/gemini/')).toBeNull();
   });
 });

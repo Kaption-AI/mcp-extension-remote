@@ -18,6 +18,13 @@ const FORBIDDEN: RegExp[] = [
   /\b(?:Parakeet|Muse|Whisper|Hy-?MT\d?|Qwen|DeepSeek|Gemma|Llama|Mistral|Silero|GPT-?\d|gpt-4o|o\d-mini|Sonnet|Opus|Haiku|Gemini|Cerebras|Fireworks|DeepInfra)\b/i,
 ];
 
+/**
+ * mcp-manage-kaption.HELP.6 — the MCP connection guides (kaptionai.com/mcp/ and /mcp/*) may name the AI assistant app
+ * they connect (Gemini, Mistral Le Chat); every other page may not.
+ */
+const ASSISTANT_APP_NAMES = /\b(?:Gemini|Mistral)\b/gi;
+const isConnectionGuide = (canonical: string) => new URL(canonical).pathname.startsWith('/mcp/');
+
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const cache = new Map<string, { at: number; text: string | null }>();
@@ -39,7 +46,8 @@ export function usablePage(body: string, canonical: string): string | null {
   const text = body.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
   if (!/^# .+/m.test(text)) return null;
   if (canonicalOf(text) !== canonical) return null;
-  if (FORBIDDEN.some(re => re.test(text))) return null;
+  const checked = isConnectionGuide(canonical) ? text.replace(ASSISTANT_APP_NAMES, 'the assistant') : text;
+  if (FORBIDDEN.some(re => re.test(checked))) return null;
   return text;
 }
 
