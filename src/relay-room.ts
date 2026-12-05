@@ -995,6 +995,22 @@ export class RelayRoom extends DurableObject<Env> {
       // Diagnostics only (no phone, no account): why the disabled check has no phone for this room.
       const ageMin = typeof att?.authAt === "number" ? Math.round((Date.now() - att.authAt) / 60_000) : null;
       console.warn(`[disabled-gate] room without gate phone: socket=${target ? "yes" : "none"} authenticated=${att?.authenticated === true} authAgeMin=${ageMin}`);
+      // mcp-usage-ledger.NO_ACCESS.1 — a socket signed in before the gate phone was sealed (hibernated sockets survive a
+      // deploy) is asked to sign in again: closed with 1012 (service restart), the bridge reconnects at once and its
+      // new sign-in seals the phone. Only while gating is configured and the socket has no seal at all.
+      // At most once every 6 hours per room (a legacy sign-in without a phone would otherwise be closed on every call).
+      if (target && att?.authenticated === true && !att.gateSeal && !att.phoneSeal && gatingConfigured(this.env) && this.env.EPHEMERAL_STATE_SECRET) {
+        const storage = (this.ctx as any).storage;
+        const last = Number((await storage?.get?.("gateReauthAt").catch?.(() => 0)) ?? 0) || 0;
+        if (Date.now() - last > 6 * 3_600_000) {
+          await storage?.put?.("gateReauthAt", Date.now())?.catch?.(() => undefined);
+          try {
+            target.close(1012, "Please sign in again");
+          } catch {
+            // already closing
+          }
+        }
+      }
       return null;
     }
     const opened = await openState<{ phone?: string }>(seal, this.env.EPHEMERAL_STATE_SECRET).catch(() => null);
