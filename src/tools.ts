@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { REPLY_TO_SENTENCE, replyToSchema } from "./reply-to";
+import { QUERY_AFTER_INCREMENTAL, QUERY_INCREMENTAL_BLOCK, queryIdsSchema } from "./query-incremental";
 
 export interface ToolAnnotations {
   title?: string;
@@ -86,6 +87,8 @@ export const TOOLS: ToolDefinition[] = [
       "Reading messages:",
       '  Passing a conversation id (e.g. "5491157390064@c.us") returns the conversation with its messages; limit sets how many.',
       '  entity="messages" is a global text search across conversations.',
+      // mcp-query-incremental.LIST.1 — listed only while an account said features.query_incremental.
+      QUERY_INCREMENTAL_BLOCK,
       "",
       "Audio transcriptions:",
       '  entity="transcriptions" (with an optional query) returns voice-note transcriptions; messages read by conversation id include the transcription text of audio messages.',
@@ -125,7 +128,9 @@ export const TOOLS: ToolDefinition[] = [
       exclude_archived: z.boolean().optional().describe("Exclude archived conversations from listings (default true)"),
       exclude_muted: z.boolean().optional().describe("Exclude muted conversations from listings (default false)"),
       before: z.string().optional().describe('Return messages before this ISO 8601 datetime (e.g. "2026-03-01T12:00:00.000Z") for cursor-based pagination backward'),
-      after: z.string().optional().describe('Return messages after this ISO 8601 datetime (e.g. "2026-03-01T12:00:00.000Z") for incremental sync'),
+      after: z.string().optional().describe(QUERY_AFTER_INCREMENTAL),
+      // mcp-query-incremental.LIST.1 — listed only while an account said features.query_incremental (queryForListing).
+      ids: queryIdsSchema,
       include_participants: z.boolean().optional().describe("Include group participants in results. Useful when looking up a contact by ID to see which groups they belong to, or when querying a group to see its members."),
       target_session: z.string().optional().describe('Session ID to target a specific WhatsApp account. Get session IDs from entity="session". If omitted, routes to the most recently active account.'),
     }),

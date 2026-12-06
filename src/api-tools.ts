@@ -5,6 +5,7 @@
  */
 import { MANAGE_TOOL_FEATURE, visibleManageTools, type ManageFeatures } from "./manage-kaption";
 import { toolForListing, replyToVisible } from "./reply-to";
+import { queryForListing, queryIncrementalVisible } from "./query-incremental";
 import { sendLimitsVisible, toolForSendLimits } from "./send-limits";
 import { CLOUD_TOOLS, zodToJsonSchema } from "./tools";
 import { scopeFor, type Scope } from "./api-keys";
@@ -46,11 +47,13 @@ export interface ApiToolListing {
 /** api-mode.CALL.5 — the tools this token may call: served by the account, inside its scopes and the app's tools. */
 export function toolsForToken(features: ManageFeatures | null, scopes: Scope[], appTools: string[]): ApiToolListing[] {
   const replyOn = replyToVisible([features]);
+  // mcp-query-incremental.LIST.1 — query's ids and recipe only while this account said so.
+  const incrementalOn = queryIncrementalVisible([features]);
   const sendLimitsOn = sendLimitsVisible([features]);
   return CLOUD_TOOLS.filter((t) => servedByAccount(t.name, features))
     .filter((t) => scopes.includes(scopeNeeded(t.name)) && (appTools.length === 0 || appTools.includes(t.name)))
     .map((canonical) => {
-      const t = toolForSendLimits(toolForListing(canonical, replyOn), sendLimitsOn);
+      const t = toolForSendLimits(toolForListing(queryForListing(canonical, incrementalOn), replyOn), sendLimitsOn);
       return {
         name: t.name,
         title: t.title,

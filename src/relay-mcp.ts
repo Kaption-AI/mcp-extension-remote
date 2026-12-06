@@ -30,6 +30,7 @@ import {
 } from "./manage-kaption";
 import { withLiveGuide } from "./live-guide";
 import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
+import { QUERY_INCREMENTAL_TOOL, queryForListing, queryIncrementalVisible } from "./query-incremental";
 import { SEND_LIMITS_TOOLS, sendLimitsVisible, toolForSendLimits } from "./send-limits";
 import { z } from "zod";
 import { apiModeOnForAccount, createAppLink } from "./api-mode";
@@ -95,6 +96,8 @@ export class RelayMCP extends McpAgent<Env> {
   private cardTools = new Map<string, { remove(): void }>();
   /** mcp-reply-to.LIST.1-2 — whether reply_to is listed now, and every always-listed tool's registration. */
   private replyOn = false;
+  /** mcp-query-incremental.LIST.1-2 — whether query lists ids (and the incremental-sync recipe) now. */
+  private incrementalOn = false;
   private baseTools = new Map<string, { remove(): void }>();
   /** mcp-manage-send-limits.FLAG.2 — whether the settings tools mention the Confirm step now. */
   private sendLimitsOn = false;
@@ -200,6 +203,7 @@ export class RelayMCP extends McpAgent<Env> {
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
     this.syncReplyTo(replyToVisible([features]));
+    this.syncQueryIncremental(queryIncrementalVisible([features]));
     this.syncSendLimits(sendLimitsVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
@@ -222,6 +226,21 @@ export class RelayMCP extends McpAgent<Env> {
       this.baseTools.set(name, next);
       if (this.cardTools.has(name)) this.cardTools.set(name, next);
     }
+  }
+
+  /**
+   * mcp-query-incremental.LIST.1-2 — query lists ids, the next_after wording and the incremental-sync recipe only while
+   * this account's extension said features.query_incremental true; a change re-registers query (tools/list_changed).
+   */
+  private syncQueryIncremental(on: boolean): void {
+    if (on === this.incrementalOn) return;
+    this.incrementalOn = on;
+    const registered = this.baseTools.get(QUERY_INCREMENTAL_TOOL);
+    if (!registered) return;
+    registered.remove();
+    const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === QUERY_INCREMENTAL_TOOL)!);
+    this.baseTools.set(QUERY_INCREMENTAL_TOOL, next);
+    if (this.cardTools.has(QUERY_INCREMENTAL_TOOL)) this.cardTools.set(QUERY_INCREMENTAL_TOOL, next);
   }
 
   /**
@@ -330,7 +349,8 @@ export class RelayMCP extends McpAgent<Env> {
   private registerCloudTool(canonical: ToolDefinition): { remove(): void } {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
     // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
-    const tool = toolForSendLimits(toolForListing(canonical, this.replyOn), this.sendLimitsOn);
+    // mcp-query-incremental.LIST.1 — query's ids and incremental-sync recipe only while this account said so.
+    const tool = toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn);
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);
