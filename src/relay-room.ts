@@ -30,6 +30,7 @@ import { rememberPhoneAlias } from "./phone-alias";
 import { gatingConfigured } from "./disabled-gate";
 import { readManageFeatures, visibleManageTools, type ManageFeatures } from "./manage-kaption";
 import { replyToVisible } from "./reply-to";
+import { queryIncrementalVisible } from "./query-incremental";
 import { sendLimitsVisible } from "./send-limits";
 import { bridgeResumeConfigured, bridgeResumeOnForPhone } from "./bridge-resume-flag";
 
@@ -729,6 +730,8 @@ export class RelayRoom extends DurableObject<Env> {
       // mcp-reply-to.LIST.2 — reply_to changing re-lists send_message / manage_scheduled_messages too.
       // mcp-manage-send-limits.FLAG.2 — manage_send_limits changing re-lists the settings tools too.
       const visible = [...visibleManageTools([features])].join(",") + (replyToVisible([features]) ? "|reply_to" : "")
+        // mcp-query-incremental.LIST.2 — query_incremental changing re-lists query too.
+        + (queryIncrementalVisible([features]) ? "|query_incremental" : "")
         + (sendLimitsVisible([features]) ? "|manage_send_limits" : "");
       if ((await storage.get<string>(MANAGE_VISIBLE_KEY)) === visible) return;
       await storage.put(MANAGE_VISIBLE_KEY, visible);

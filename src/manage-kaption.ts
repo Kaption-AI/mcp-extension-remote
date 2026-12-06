@@ -34,6 +34,8 @@ export interface ManageFeatures {
   export_chat?: boolean;
   /** mcp-reply-to.LIST.1 — MCP_REPLY_TO_MESSAGE on for this account (send_message's reply_to; no tool of its own). */
   reply_to?: boolean;
+  /** mcp-query-incremental.LIST.1 — MCP_QUERY_INCREMENTAL on for this account (query's ids and next_after; no tool of its own). */
+  query_incremental?: boolean;
   /** kaption-links.MCP.10 — MCP_KAPTION_LINKS on for this account (create_tracked_links, list_tracked_links,
    * get_link_clicks). */
   kaption_links?: boolean;
@@ -72,7 +74,7 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
 
 export const MANAGE_KAPTION_TOOLS: readonly string[] = Object.freeze(Object.keys(MANAGE_TOOL_FEATURE));
 
-const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'kaption_links', 'manage_send_limits'];
+const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits'];
 
 /** Only booleans are kept; anything else (missing, "yes", 1) is unknown, which counts as no. */
 export function readManageFeatures(features: unknown): ManageFeatures {
