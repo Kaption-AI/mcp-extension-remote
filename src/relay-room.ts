@@ -32,6 +32,7 @@ import { readManageFeatures, visibleManageTools, type ManageFeatures } from "./m
 import { replyToVisible } from "./reply-to";
 import { queryIncrementalVisible } from "./query-incremental";
 import { sendLimitsVisible } from "./send-limits";
+import { unifiedVisible, usesUnifiedFamily } from "./unified-family";
 import { bridgeResumeConfigured, bridgeResumeOnForPhone } from "./bridge-resume-flag";
 
 interface PendingRequest {
@@ -56,6 +57,8 @@ interface PendingRequest {
   orphanTimer?: ReturnType<typeof setTimeout> | null;
   /** mcp-bridge-resume.RELAY_FALLBACK.2 — when it was sent to its socket, and the timer that watches that socket. */
   sentAt?: number;
+  /** unified-mcp.BRIDGE.5 — which sockets may serve it (a fallback socket is picked the same way). */
+  mode?: ServeMode;
   watch?: ReturnType<typeof setInterval> | null;
   /**
    * mcp-bridge-resume.RELAY_FALLBACK.4 — a call about one "from this computer" item by id: the bridges already asked
@@ -117,6 +120,19 @@ function isNotFound(error: unknown): boolean {
 }
 
 /** Coarse wait bucket for the log line (enums only). */
+/**
+ * unified-mcp.BRIDGE.5 — who may serve a call. "family": the unified family (query with network or account), served by
+ * a socket that said features.desktop_mcp_native. "room": every other call, served as before by the room's extension
+ * sockets; a unified (desktop) socket serves those only while no extension socket is signed in, so it never takes over
+ * a tool an extension is connected to serve. Either falls back to any signed-in socket when its own kind is absent.
+ */
+type ServeMode = "family" | "room";
+
+/** unified-mcp.BRIDGE.2 — a socket whose auth message said features.desktop_mcp_native true (the desktop's unified host). */
+function isUnifiedSocket(attachment: { features?: ManageFeatures } | null | undefined): boolean {
+  return attachment?.features?.desktop_mcp_native === true;
+}
+
 /** mcp-bridge-resume.RELAY_FALLBACK.1 — when a signed-in socket was last heard from (its sign-in counts). */
 function lastHeard(attachment: { authAt?: number; seenAt?: number }): number {
   return Math.max(attachment.seenAt ?? 0, attachment.authAt ?? 0);
@@ -297,7 +313,9 @@ export class RelayRoom extends DurableObject<Env> {
 
     // mcp.CLOUD_RELAY.8 — relay is unprivileged; every tool needs live extension
     // mcp.CLOUD_RELAY.15 — several clients of one account may be connected; the newest authenticated one serves.
-    let target = this.servingSocket();
+    // unified-mcp.BRIDGE.5 — the unified family goes to the desktop's socket; every other call to the extension's.
+    const mode: ServeMode = usesUnifiedFamily(method, params) ? "family" : "room";
+    let target = this.servingSocket(null, mode);
     const arrivedAt = Date.now();
     let resume: RelayResumeMark | null = null;
     if (!target) {
@@ -347,7 +365,7 @@ export class RelayRoom extends DurableObject<Env> {
       };
       const timeout = setTimeout(onTimeout, Math.max(0, REQUEST_TIMEOUT_MS - (Date.now() - arrivedAt)));
 
-      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now(), arrivedAt, onTimeout };
+      const pending: PendingRequest = { resolve, reject, timeout, ws: socketForCall, sentAt: Date.now(), arrivedAt, onTimeout, mode };
       if (extra.resume?.retry) Object.assign(pending, { method, params, extra, retry: true });
       if (bridgeFallbackOn(this.env) && localItemCall(method, params)) {
         pending.ownerSearch = { tried: [socketForCall], method, params, extra };
@@ -556,7 +574,7 @@ export class RelayRoom extends DurableObject<Env> {
     if (pending.orphanedAt !== undefined || !pending.ws) return;
     const attachment = this.readWsAttachment(pending.ws);
     if (attachment && Date.now() - lastHeard(attachment) < SILENT_BRIDGE_MS) return;
-    const other = this.servingSocket(pending.ws);
+    const other = this.servingSocket(pending.ws, pending.mode ?? "room");
     const otherAttachment = other ? this.readWsAttachment(other) : null;
     if (!other || !otherAttachment || Date.now() - lastHeard(otherAttachment) >= SILENT_BRIDGE_MS) return;
     const waitMs = Date.now() - (pending.sentAt ?? Date.now());
@@ -645,14 +663,20 @@ export class RelayRoom extends DurableObject<Env> {
     return this.servingSocket() !== null;
   }
 
-  /** mcp.CLOUD_RELAY.15 — the newest authenticated socket of this room, or null. */
-  private servingSocket(exclude: WebSocket | null = null): WebSocket | null {
-    let sockets: WebSocket[] = [];
+  /**
+   * mcp.CLOUD_RELAY.15 — the newest authenticated socket of this room, or null. unified-mcp.BRIDGE.5 — among the
+   * sockets `mode` prefers (ServeMode); any signed-in socket when none of those is.
+   */
+  private servingSocket(exclude: WebSocket | null = null, mode: ServeMode = "room"): WebSocket | null {
+    let all: WebSocket[] = [];
     try {
-      sockets = this.ctx.getWebSockets();
+      all = this.ctx.getWebSockets();
     } catch {
-      sockets = [];
+      all = [];
     }
+    const signedIn = all.filter((socket) => socket !== exclude && this.readWsAttachment(socket)?.authenticated);
+    const preferred = signedIn.filter((socket) => isUnifiedSocket(this.readWsAttachment(socket)) === (mode === "family"));
+    const sockets = preferred.length ? preferred : signedIn;
     let best: WebSocket | null = null;
     let bestAt = -1;
     // mcp-bridge-resume.RELAY_FALLBACK.1 — the newest signed-in socket heard from lately; a silent one only when all are.
@@ -689,6 +713,7 @@ export class RelayRoom extends DurableObject<Env> {
   manageFeatures(exclude: WebSocket | null = null): ManageFeatures | null {
     this.restoreFromHibernation();
     const socket = this.servingSocket(exclude);
+    const unified = this.servingSocket(exclude, "family");
     if (!socket) {
       // mcp-bridge-resume.RELAY_HOLD.6 — for 10 minutes after the serving bridge closed, its tools stay listed, so a
       // reconnect does not remove and re-add them in Claude or ChatGPT (alarm() tells the sessions after that).
@@ -698,7 +723,11 @@ export class RelayRoom extends DurableObject<Env> {
       }
       return null;
     }
-    return readManageFeatures(this.readWsAttachment(socket)?.features);
+    const features = readManageFeatures(this.readWsAttachment(socket)?.features);
+    // unified-mcp.BRIDGE.3 — the unified family is listed while any signed-in socket says it, beside the serving
+    // socket's own families (an extension's families stay its own: a desktop socket adds only desktop_mcp_native).
+    if (unified && isUnifiedSocket(this.readWsAttachment(unified))) features.desktop_mcp_native = true;
+    return features;
   }
 
   /** manageFeatures(), and the MCP session `watcherId` is told (refreshManageVisibility) when they change. */
@@ -732,7 +761,9 @@ export class RelayRoom extends DurableObject<Env> {
       const visible = [...visibleManageTools([features])].join(",") + (replyToVisible([features]) ? "|reply_to" : "")
         // mcp-query-incremental.LIST.2 — query_incremental changing re-lists query too.
         + (queryIncrementalVisible([features]) ? "|query_incremental" : "")
-        + (sendLimitsVisible([features]) ? "|manage_send_limits" : "");
+        + (sendLimitsVisible([features]) ? "|manage_send_limits" : "")
+        // unified-mcp.BRIDGE.3 — the unified family changing re-lists query too.
+        + (unifiedVisible([features]) ? "|desktop_mcp_native" : "");
       if ((await storage.get<string>(MANAGE_VISIBLE_KEY)) === visible) return;
       await storage.put(MANAGE_VISIBLE_KEY, visible);
       const watchers = (await storage.get<Record<string, number>>(MANAGE_WATCHERS_KEY)) ?? {};

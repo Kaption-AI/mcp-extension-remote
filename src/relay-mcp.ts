@@ -32,6 +32,7 @@ import { withLiveGuide } from "./live-guide";
 import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
 import { QUERY_INCREMENTAL_TOOL, queryForListing, queryIncrementalVisible } from "./query-incremental";
 import { SEND_LIMITS_TOOLS, sendLimitsVisible, toolForSendLimits } from "./send-limits";
+import { toolForUnified, unifiedVisible } from "./unified-family";
 import { z } from "zod";
 import { apiModeOnForAccount, createAppLink } from "./api-mode";
 import { apiHelpRead, withApiTopic } from "./api-help";
@@ -98,6 +99,8 @@ export class RelayMCP extends McpAgent<Env> {
   private replyOn = false;
   /** mcp-query-incremental.LIST.1-2 — whether query lists ids (and the incremental-sync recipe) now. */
   private incrementalOn = false;
+  /** unified-mcp.BRIDGE.3 — whether query lists the unified family (network, account) now. */
+  private unifiedOn = false;
   private baseTools = new Map<string, { remove(): void }>();
   /** mcp-manage-send-limits.FLAG.2 — whether the settings tools mention the Confirm step now. */
   private sendLimitsOn = false;
@@ -203,7 +206,7 @@ export class RelayMCP extends McpAgent<Env> {
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
     this.syncReplyTo(replyToVisible([features]));
-    this.syncQueryIncremental(queryIncrementalVisible([features]));
+    this.syncQueryIncremental(queryIncrementalVisible([features]), unifiedVisible([features]));
     this.syncSendLimits(sendLimitsVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
@@ -232,9 +235,11 @@ export class RelayMCP extends McpAgent<Env> {
    * mcp-query-incremental.LIST.1-2 — query lists ids, the next_after wording and the incremental-sync recipe only while
    * this account's extension said features.query_incremental true; a change re-registers query (tools/list_changed).
    */
-  private syncQueryIncremental(on: boolean): void {
-    if (on === this.incrementalOn) return;
+  private syncQueryIncremental(on: boolean, unifiedOn: boolean): void {
+    if (on === this.incrementalOn && unifiedOn === this.unifiedOn) return;
     this.incrementalOn = on;
+    // unified-mcp.BRIDGE.3 — the unified family (a desktop socket said desktop_mcp_native) re-lists query the same way.
+    this.unifiedOn = unifiedOn;
     const registered = this.baseTools.get(QUERY_INCREMENTAL_TOOL);
     if (!registered) return;
     registered.remove();
@@ -350,7 +355,11 @@ export class RelayMCP extends McpAgent<Env> {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
     // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
     // mcp-query-incremental.LIST.1 — query's ids and incremental-sync recipe only while this account said so.
-    const tool = toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn);
+    // unified-mcp.BRIDGE.3 — query's network and account only while a desktop socket in unified mode is connected.
+    const tool = toolForUnified(
+      toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn),
+      this.unifiedOn,
+    );
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);
