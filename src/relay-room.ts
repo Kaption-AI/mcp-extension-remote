@@ -202,6 +202,8 @@ function isValidJsonRpc(msg: unknown): msg is Record<string, unknown> {
   if (obj.type === "ping" || obj.type === "pong" || obj.method === "pong") return true;
   // mcp.RELAY_FILES.10 — a call still running (a large file being uploaded).
   if (obj.type === "call_progress" && (typeof obj.id === "number" || typeof obj.id === "string")) return true;
+  // mcp-query-incremental.FLAG.4 — the signed-in extension's features changed.
+  if (obj.type === "features" && typeof obj.features === "object" && obj.features !== null) return true;
   // Allow auth handshake (JWT-based or legacy token-based)
   if (obj.type === "auth" && (typeof obj.jwt === "string" || typeof obj.token === "string")) return true;
   return false;
@@ -860,6 +862,20 @@ export class RelayRoom extends DurableObject<Env> {
           id: null,
         }),
       );
+      return;
+    }
+
+    // mcp-query-incremental.FLAG.4 — the extension's features changed after it signed in (its flags arrived or changed):
+    // the socket's features are replaced and the watching MCP sessions re-list (no reconnect).
+    if (obj.type === "features" && obj.features && typeof obj.features === "object" && this.extensionWs) {
+      const features = readManageFeatures(obj.features);
+      const ws = this.extensionWs;
+      const attachment = this.readWsAttachment(ws);
+      if (attachment?.authenticated) {
+        this.setWsAttachment(ws, { ...attachment, features });
+        if (this.resumeState) this.resumeState = { ...this.resumeState, features };
+        this.manageMaybeChanged();
+      }
       return;
     }
 

@@ -567,3 +567,38 @@ describe("mcp-manage-kaption.LIST.1 the room keeps the auth message's features",
     expect(r.manageFeatures()).toEqual({});
   });
 });
+
+describe("mcp-query-incremental.FLAG.4 a features message after sign-in replaces the socket's features", () => {
+  it("mcp-query-incremental.FLAG.4 the watching sessions re-list; before sign-in it changes nothing", async () => {
+    const s = socket({ authenticated: false, accountRef: null, room: "acct_test", openedAt: Date.now() });
+    const work: Promise<unknown>[] = [];
+    const refreshed: string[] = [];
+    const store = storage();
+    const ctx = { getWebSockets: () => [s], acceptWebSocket: () => undefined, storage: store, waitUntil: (p: Promise<unknown>) => work.push(p) };
+    const env = {
+      JWT_SECRET: "x",
+      PHONE_REF_SECRET: "y",
+      OAUTH_KV: new FakeKV(),
+      MCP_OBJECT: { idFromString: (id: string) => id, get: (id: string) => ({ refreshManageVisibility: async () => { refreshed.push(id); } }) },
+    };
+    const r = new RelayRoom(ctx as any, env as any);
+    await r.watchManage("ab".repeat(32));
+    await r.webSocketMessage(s as any, JSON.stringify({ type: "features", features: { query_incremental: true } }));
+    await flush();
+    expect(r.manageFeatures()).toBeNull();
+
+    await r.webSocketMessage(s as any, JSON.stringify({ type: "auth", jwt: "a.b.c", features: { local_send: true, query_incremental: false } }));
+    await flush();
+    await Promise.all(work);
+    expect(r.manageFeatures()).toEqual({ query_incremental: false });
+    const before = refreshed.length;
+
+    await r.webSocketMessage(s as any, JSON.stringify({ type: "features", features: { local_send: true, query_incremental: true } }));
+    await flush();
+    await Promise.all(work);
+    expect(r.manageFeatures()).toEqual({ query_incremental: true });
+    expect((s.attachment as any).authenticated).toBe(true);
+    expect(refreshed.length).toBeGreaterThan(before);
+    expect(s.sent.some((m) => m.includes("Invalid message format"))).toBe(false);
+  });
+});

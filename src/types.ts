@@ -90,6 +90,8 @@ export interface Env {
   MEDIA_UPLOAD_ORIGIN?: string;
   /** The flags worker (default https://flags.kaptionai.com). */
   FLAGS_URL?: string;
+  /** mcp-query-incremental.LIST.4 — "off" never asks the flags worker for MCP_QUERY_INCREMENTAL (kill switch). */
+  MCP_QUERY_INCREMENTAL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */
   USAGE_TOTALS_SHARDS?: string;
   OAUTH_KV: KVNamespace;

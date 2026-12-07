@@ -30,7 +30,7 @@ import {
 } from "./manage-kaption";
 import { withLiveGuide } from "./live-guide";
 import { REPLY_TO_TOOLS, replyToVisible, toolForListing } from "./reply-to";
-import { QUERY_INCREMENTAL_TOOL, queryForListing, queryIncrementalVisible } from "./query-incremental";
+import { QUERY_INCREMENTAL_TOOL, queryForListing, queryIncrementalOnForPhone, queryIncrementalVisible } from "./query-incremental";
 import { SEND_LIMITS_TOOLS, sendLimitsVisible, toolForSendLimits } from "./send-limits";
 import { z } from "zod";
 import { apiModeOnForAccount, createAppLink } from "./api-mode";
@@ -203,7 +203,16 @@ export class RelayMCP extends McpAgent<Env> {
     const next = visibleManageTools([features]);
     syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
     this.syncReplyTo(replyToVisible([features]));
-    this.syncQueryIncremental(queryIncrementalVisible([features]));
+    // mcp-query-incremental.LIST.4 — said false (stale flags when it connected): the flags worker decides.
+    let incremental = queryIncrementalVisible([features]);
+    if (!incremental && features?.query_incremental === false && accountRef) {
+      try {
+        incremental = await queryIncrementalOnForPhone(this.env, await meteringPhoneWithAlias(this.env, accountRef));
+      } catch {
+        incremental = false;
+      }
+    }
+    this.syncQueryIncremental(incremental);
     this.syncSendLimits(sendLimitsVisible([features]));
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
