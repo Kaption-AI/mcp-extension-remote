@@ -7,6 +7,7 @@ import { MANAGE_TOOL_FEATURE, visibleManageTools, type ManageFeatures } from "./
 import { toolForListing, replyToVisible } from "./reply-to";
 import { queryForListing, queryIncrementalVisible } from "./query-incremental";
 import { sendLimitsVisible, toolForSendLimits } from "./send-limits";
+import { toolForUnified, unifiedVisible } from "./unified-family";
 import { CLOUD_TOOLS, zodToJsonSchema } from "./tools";
 import { scopeFor, type Scope } from "./api-keys";
 
@@ -50,10 +51,12 @@ export function toolsForToken(features: ManageFeatures | null, scopes: Scope[], 
   // mcp-query-incremental.LIST.1 — query's ids and recipe only while this account said so.
   const incrementalOn = queryIncrementalVisible([features]);
   const sendLimitsOn = sendLimitsVisible([features]);
+  // unified-mcp.BRIDGE.3 — query's network and account while the account's desktop is connected in unified mode.
+  const unifiedOn = unifiedVisible([features]);
   return CLOUD_TOOLS.filter((t) => servedByAccount(t.name, features))
     .filter((t) => scopes.includes(scopeNeeded(t.name)) && (appTools.length === 0 || appTools.includes(t.name)))
     .map((canonical) => {
-      const t = toolForSendLimits(toolForListing(queryForListing(canonical, incrementalOn), replyOn), sendLimitsOn);
+      const t = toolForUnified(toolForSendLimits(toolForListing(queryForListing(canonical, incrementalOn), replyOn), sendLimitsOn), unifiedOn);
       return {
         name: t.name,
         title: t.title,
