@@ -8,6 +8,7 @@
  * (kaption-mcp-remote src/query-incremental.ts).
  */
 import { z } from "zod";
+import { DEFAULT_FLAGS_URL, flagOn } from "./cards-flag";
 import type { ToolDefinition } from "./tools";
 
 /** The tool that takes ids. */
@@ -50,4 +51,45 @@ export function queryForListing(tool: ToolDefinition, on: boolean): ToolDefiniti
       ? schema.omit({ ids: true }).extend({ after: z.string().optional().describe(QUERY_AFTER_BEFORE) })
       : schema;
   return { ...tool, description: tool.description.replace(`\n${QUERY_INCREMENTAL_BLOCK}`, ""), inputSchema };
+}
+
+/** mcp-query-incremental.LIST.4 — the flag the flags worker serves per phone. */
+export const QUERY_INCREMENTAL_FLAG = "MCP_QUERY_INCREMENTAL";
+const QUERY_FLAG_TTL_MS = 5 * 60_000;
+const queryFlagCache = new Map<string, { on: boolean; at: number }>();
+
+/**
+ * mcp-query-incremental.LIST.4 — MCP_QUERY_INCREMENTAL for one phone, asked of the flags worker (GET /active, version
+ * 99.0.0) like MCP_APPS_CARDS. Used only for an account whose Kaption said query_incremental false: a Kaption that has the
+ * incremental reads (older ones never send the key) but connected before its flags arrived. The relay variable
+ * MCP_QUERY_INCREMENTAL="off" never asks (kill switch). A failure is off (a phone already answered keeps its answer);
+ * answers are remembered 5 minutes.
+ */
+export async function queryIncrementalOnForPhone(
+  env: { FLAGS_URL?: string; MCP_QUERY_INCREMENTAL?: string },
+  phone: string | null | undefined,
+  fetchImpl: typeof fetch = fetch,
+  now = Date.now(),
+): Promise<boolean> {
+  if (String(env.MCP_QUERY_INCREMENTAL ?? "").trim().toLowerCase() === "off") return false;
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  if (!digits) return false;
+  const hit = queryFlagCache.get(digits);
+  if (hit && now - hit.at < QUERY_FLAG_TTL_MS) return hit.on;
+  try {
+    const base = (env.FLAGS_URL || DEFAULT_FLAGS_URL).replace(/\/+$/, "");
+    const res = await fetchImpl(`${base}/active?app=KAPTION&version=99.0.0&phone=${encodeURIComponent(digits)}`, {
+      signal: AbortSignal.timeout(1_500),
+    });
+    if (!res.ok) return hit?.on ?? false;
+    const on = flagOn(await res.json(), QUERY_INCREMENTAL_FLAG);
+    queryFlagCache.set(digits, { on, at: now });
+    return on;
+  } catch {
+    return hit?.on ?? false;
+  }
+}
+
+export function clearQueryIncrementalFlagCache(): void {
+  queryFlagCache.clear();
 }

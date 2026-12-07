@@ -31,6 +31,8 @@ import {
   QUERY_AFTER_INCREMENTAL,
   QUERY_INCREMENTAL_BLOCK,
   queryForListing,
+  clearQueryIncrementalFlagCache,
+  queryIncrementalOnForPhone,
   queryIncrementalVisible,
 } from "./query-incremental";
 import { creditsOf } from "./credits";
@@ -56,8 +58,9 @@ function fakeRoom() {
   };
 }
 
-async function session() {
+async function session(extra: Record<string, unknown> = { MCP_QUERY_INCREMENTAL: "off" }) {
   const env = {
+    ...extra,
     OAUTH_KV: new FakeKV(),
     USAGE_LEDGER_ENABLED: "off",
     MCP_APPS_CARDS: "off",
@@ -140,5 +143,59 @@ describe("mcp-query-incremental.LIST.1 query follows the account's features.quer
     const ids = Array.from({ length: 46 }, (_, i) => `1555000${i}@c.us`);
     expect(creditsOf("query", usageKind("query", { entity: "messages", ids, after: "2026-12-06T09:00:00Z" }))).toBe(1);
     expect(creditsOf("query", usageKind("query", { entity: "conversations", ids, after: "2026-12-06T09:00:00Z" }))).toBe(1);
+  });
+});
+
+describe("mcp-query-incremental.LIST.4 a Kaption that said false (stale flags at connect): the flags worker decides", () => {
+  const flagsAnswer = (on: boolean) => ({ flags: [{ name: "MCP_QUERY_INCREMENTAL", remoteEnabled: on }] });
+
+  it("mcp-query-incremental.LIST.4 said false + MCP_QUERY_INCREMENTAL on for its phone: ids and the recipe listed", async () => {
+    clearQueryIncrementalFlagCache();
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { asked.push(String(url)); return new Response(JSON.stringify(flagsAnswer(true))); }));
+    try {
+      features = { local_send: true, query_incremental: false };
+      const { tool } = await session({ FLAGS_URL: "https://flags.test" });
+      expect(props(await tool("query"))).toContain("ids");
+      expect((await tool("query")).description).toContain("next_after");
+      expect(asked).toEqual(["https://flags.test/active?app=KAPTION&version=99.0.0&phone=15555550100"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("mcp-query-incremental.LIST.4 flag off, the key missing (a Kaption without the reads) or MCP_QUERY_INCREMENTAL=off: not listed", async () => {
+    for (const [value, on, extra] of [
+      [{ local_send: true, query_incremental: false }, false, {}],
+      [{ local_send: true }, true, {}],
+      [{ local_send: true, query_incremental: false }, true, { MCP_QUERY_INCREMENTAL: "off" }],
+    ] as const) {
+      clearQueryIncrementalFlagCache();
+      const asked: string[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => { asked.push(String(url)); return new Response(JSON.stringify(flagsAnswer(on))); }));
+      try {
+        features = value as any;
+        const { tool } = await session({ FLAGS_URL: "https://flags.test", ...extra });
+        expect(props(await tool("query"))).not.toContain("ids");
+        if (!("query_incremental" in value) || "MCP_QUERY_INCREMENTAL" in extra) expect(asked).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it("mcp-query-incremental.LIST.4 answers are cached 5 minutes; a failure keeps the last answer", async () => {
+    clearQueryIncrementalFlagCache();
+    let answer: boolean | "down" = true;
+    let calls = 0;
+    const f = (async () => { calls++; if (answer === "down") throw new Error("down"); return new Response(JSON.stringify(flagsAnswer(answer))); }) as any;
+    expect(await queryIncrementalOnForPhone({}, "+31 6 47", f, 0)).toBe(true);
+    answer = false;
+    expect(await queryIncrementalOnForPhone({}, "31647", f, 1000)).toBe(true);
+    expect(calls).toBe(1);
+    expect(await queryIncrementalOnForPhone({}, "31647", f, 5 * 60_000 + 1)).toBe(false);
+    answer = "down";
+    expect(await queryIncrementalOnForPhone({}, "31647", f, 11 * 60_000)).toBe(false);
+    expect(await queryIncrementalOnForPhone({}, "", f, 0)).toBe(false);
   });
 });
