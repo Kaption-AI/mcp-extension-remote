@@ -718,11 +718,11 @@ describe("Glama health checks", () => {
   it.skipIf(!token)("answers initialize and tools/list for Glama's token without a sign-in", async () => {
     const init = await call({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "glama", version: "1" } } });
     expect(init.response.status).toBe(200);
-    const initBody = await init.response.json();
+    const initBody: any = await init.response.json();
     expect(initBody.result.protocolVersion).toBe("2025-06-18");
     expect(initBody.result.serverInfo.name).toBe("Kaption WhatsApp MCP (Cloud)");
     const list = await call({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    const tools = (await list.response.json()).result.tools;
+    const tools = ((await list.response.json()) as any).result.tools;
     expect(tools.length).toBeGreaterThan(10);
     expect(tools.map((t: { name: string }) => t.name)).toContain("send_message");
     expect(list.nextHandler.fetch).not.toHaveBeenCalled();
@@ -730,7 +730,7 @@ describe("Glama health checks", () => {
 
   it.skipIf(!token)("refuses tool calls for Glama's token", async () => {
     const { response } = await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_contact", arguments: {} } });
-    const body = await response.json();
+    const body: any = await response.json();
     expect(body.error.code).toBe(-32600);
     expect(body.result).toBeUndefined();
   });
