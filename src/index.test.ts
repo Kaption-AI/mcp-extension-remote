@@ -700,3 +700,43 @@ describe("Glama claim", () => {
     expect(nextHandler.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("Glama health checks", () => {
+  const token = process.env.GLAMA_TEST_TOKEN ?? "";
+  const call = async (body: unknown, auth = `Bearer ${token}`) => {
+    const nextHandler = { fetch: vi.fn(async () => new Response("next")) };
+    const handler = createFetchHandler(nextHandler as any);
+    const { ctx } = createExecutionContext();
+    const response = await handler(new Request("https://mcp.kaptionai.com/mcp", {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify(body),
+    }), createEnv(), ctx);
+    return { response, nextHandler };
+  };
+
+  it.skipIf(!token)("answers initialize and tools/list for Glama's token without a sign-in", async () => {
+    const init = await call({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "glama", version: "1" } } });
+    expect(init.response.status).toBe(200);
+    const initBody = await init.response.json();
+    expect(initBody.result.protocolVersion).toBe("2025-06-18");
+    expect(initBody.result.serverInfo.name).toBe("Kaption WhatsApp MCP (Cloud)");
+    const list = await call({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (await list.response.json()).result.tools;
+    expect(tools.length).toBeGreaterThan(10);
+    expect(tools.map((t: { name: string }) => t.name)).toContain("send_message");
+    expect(list.nextHandler.fetch).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(!token)("refuses tool calls for Glama's token", async () => {
+    const { response } = await call({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_contact", arguments: {} } });
+    const body = await response.json();
+    expect(body.error.code).toBe(-32600);
+    expect(body.result).toBeUndefined();
+  });
+
+  it("a wrong token still gets the OAuth 401", async () => {
+    const { response } = await call({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "Bearer glama_health_wrong");
+    expect(response.status).toBe(401);
+  });
+});
