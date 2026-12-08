@@ -23,6 +23,8 @@ import { handleFilesRequest } from "./media-links";
 import OAuthProvider, { getOAuthApi, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import { BRAND_ICON_PATH, brandIconResponse } from "./brand-icon";
 import { ROBOTS_PATH, robotsResponse } from "./robots";
+import { GLAMA_CLAIM_PATHS, glamaClaimResponse } from "./glama-claim";
+import { glamaHealthResponse, isGlamaHealthRequest } from "./glama-health";
 import { Hono } from "hono";
 import {
   connectionLifetimeCallback,
@@ -1475,6 +1477,16 @@ function createRouter(nextHandler: WorkerHandler) {
       && (request.method === "GET" || request.method === "HEAD")
     ) {
       return Response.redirect(LEGACY_HOME_REDIRECT, 301);
+    }
+
+    // Glama health checks: a discovery-only /mcp session for its fixed token, no WhatsApp sign-in (src/glama-health.ts).
+    if (url.pathname === "/mcp" && await isGlamaHealthRequest(request)) {
+      return glamaHealthResponse(request);
+    }
+
+    // Glama connector ownership claim; must answer before the MCP and OAuth handlers.
+    if (GLAMA_CLAIM_PATHS.has(url.pathname) && (request.method === "GET" || request.method === "HEAD")) {
+      return glamaClaimResponse(request.method);
     }
 
     if (url.pathname === ROBOTS_PATH && (request.method === "GET" || request.method === "HEAD")) {
