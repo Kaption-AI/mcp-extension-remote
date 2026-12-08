@@ -683,3 +683,20 @@ describe("robots.txt", () => {
     expect(nextHandler.fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("Glama claim", () => {
+  it.each(["/.well-known/glama.json", "/mcp/.well-known/glama.json"])("serves %s without a sign-in", async (path) => {
+    const nextHandler = { fetch: vi.fn(async () => new Response("next")) };
+    const handler = createFetchHandler(nextHandler as any);
+    const { ctx } = createExecutionContext();
+    const response = await handler(new Request(`https://mcp.kaptionai.com${path}`), createEnv(), ctx);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const body = await response.json();
+    expect(body).toEqual({
+      $schema: "https://glama.ai/mcp/schemas/connector.json",
+      claim: expect.stringMatching(/^glama_claim_/),
+    });
+    expect(nextHandler.fetch).not.toHaveBeenCalled();
+  });
+});
