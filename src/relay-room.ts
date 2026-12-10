@@ -149,6 +149,8 @@ interface WsAttachment {
   gateSeal?: string;
   /** mcp-bridge-resume.RELAY_FALLBACK.1 — when this socket last sent anything (ping included), to SEEN_WRITE_MS. */
   seenAt?: number;
+  /** phone-alias.AR.5 — the phone alias was (re)written for this socket since it authenticated or was carried over. */
+  aliasChecked?: boolean;
 }
 
 /** business-plans.MCP_LEDGER.9 — what the relay adds beside a call's params (the extension's cloud bridge reads it). */
@@ -959,6 +961,7 @@ export class RelayRoom extends DurableObject<Env> {
         accountRef: session.accountRef,
         room: this.roomOf(ws),
         authAt: Date.now(),
+        aliasChecked: true, // phone-alias.AR.5 — the sign-in writes the alias itself
         ...(features ? { features } : {}),
       });
     }
@@ -1092,6 +1095,7 @@ export class RelayRoom extends DurableObject<Env> {
         accountRef,
         room: this.roomOf(ws),
         authAt: Date.now(),
+        aliasChecked: true, // phone-alias.AR.5 — the sign-in writes the alias itself
         ...(features ? { features } : {}),
       });
     }
@@ -1114,6 +1118,29 @@ export class RelayRoom extends DurableObject<Env> {
       this.ctx.waitUntil(pending);
     } catch {
       // no waitUntil outside the runtime (tests): the promise still runs
+    }
+  }
+
+  /**
+   * phone-alias.AR.5 — a socket that authenticated before the relay knew its phone's other form (it survived the deploy
+   * in hibernation) records the alias at its first message after, from its sealed phone. Once per socket.
+   */
+  private rememberAliasFromSeal(ws: WebSocket): void {
+    const att = this.readWsAttachment(ws);
+    if (!att?.authenticated || att.aliasChecked) return;
+    this.setWsAttachment(ws, { ...att, aliasChecked: true });
+    const seal = att.gateSeal ?? att.phoneSeal;
+    const roomRef = att.accountRef;
+    if (!seal || !roomRef || !this.env.EPHEMERAL_STATE_SECRET) return;
+    const pending = openState<{ phone?: string }>(seal, this.env.EPHEMERAL_STATE_SECRET)
+      .then((opened) => {
+        if (typeof opened?.phone === "string") this.rememberAlias(opened.phone, roomRef);
+      })
+      .catch(() => undefined);
+    try {
+      this.ctx.waitUntil(pending);
+    } catch {
+      // tests: the promise still runs
     }
   }
 
@@ -1177,6 +1204,7 @@ export class RelayRoom extends DurableObject<Env> {
       const now = Date.now();
       if (now - (attachment.seenAt ?? 0) >= SEEN_WRITE_MS) this.setWsAttachment(ws, { ...attachment, seenAt: now });
     }
+    if (attachment?.authenticated && !attachment.aliasChecked) this.rememberAliasFromSeal(ws);
     this.handleExtensionMessage(message);
   }
 
