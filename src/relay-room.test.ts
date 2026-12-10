@@ -52,7 +52,7 @@ describe("mcp.CLOUD_RELAY.13 the socket that speaks is the one answered", () => 
     expect(stale.closed).toBeNull();
     expect(unauthOld.closed?.code).toBe(4000);
     expect(fresh.closed).toBeNull();
-    expect(fresh.attachment).toEqual({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: expect.any(Number) });
+    expect(fresh.attachment).toEqual({ authenticated: true, accountRef: "acct_test", aliasChecked: true, room: "acct_test", authAt: expect.any(Number) });
   });
 
   it("a message from a socket that never authenticated is refused on that socket, whatever else is in the room", async () => {
@@ -149,6 +149,32 @@ describe("mcp.CLOUD_RELAY.17 the extension's sign-in records its phone's other B
     await r.webSocketMessage(fresh as any, JSON.stringify({ type: "auth", jwt: "a.b.c" }));
     await flush();
     expect(rememberPhoneAlias).toHaveBeenCalledWith(undefined, "15555550123", "acct_test", "y");
+  });
+});
+
+describe("phone-alias.AR.5 a socket that survived the deploy records the alias at its next message", () => {
+  it("phone-alias.AR.5 — opens its sealed phone once and asks for the alias; later messages and sign-ins don't repeat it", async () => {
+    vi.mocked(rememberPhoneAlias).mockClear();
+    const ws = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1, gateSeal: `sealed:${JSON.stringify({ phone: "5492975486455" })}` });
+    const ctx = { getWebSockets: () => [ws], acceptWebSocket: () => undefined };
+    const r = new RelayRoom(ctx as any, { JWT_SECRET: "x", PHONE_REF_SECRET: "y", EPHEMERAL_STATE_SECRET: "z" } as any);
+    await r.webSocketMessage(ws as any, JSON.stringify({ type: "ping" }));
+    await flush();
+    expect(rememberPhoneAlias).toHaveBeenCalledWith(undefined, "5492975486455", "acct_test", "y");
+    expect((ws.attachment as any).aliasChecked).toBe(true);
+    await r.webSocketMessage(ws as any, JSON.stringify({ type: "ping" }));
+    await flush();
+    expect(rememberPhoneAlias).toHaveBeenCalledTimes(1);
+  });
+
+  it("phone-alias.AR.5 — a socket with no sealed phone is marked and asks nothing", async () => {
+    vi.mocked(rememberPhoneAlias).mockClear();
+    const ws = socket({ authenticated: true, accountRef: "acct_test", room: "acct_test", authAt: 1 });
+    const r = room([ws]);
+    await r.webSocketMessage(ws as any, JSON.stringify({ type: "ping" }));
+    await flush();
+    expect(rememberPhoneAlias).not.toHaveBeenCalled();
+    expect((ws.attachment as any).aliasChecked).toBe(true);
   });
 });
 

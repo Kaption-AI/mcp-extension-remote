@@ -21,3 +21,4 @@ components:
       4:
         requirement: The legacy "15" mobile prefix (54 + area + 15 + subscriber) is not aliased.
         note: Argentine area codes are 2–4 digits, so where the 15 sits in the digits is ambiguous; WhatsApp never uses that form.
+      5: An extension socket that authenticated before this relay version (kept across the deploy by hibernation) records its alias from its sealed phone at its first message after, once per socket, so existing links work without waiting for a new sign-in.
