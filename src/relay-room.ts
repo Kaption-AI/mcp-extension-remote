@@ -1105,7 +1105,7 @@ export class RelayRoom extends DurableObject<Env> {
     await this.rememberPhoneSeal(ws, phone);
   }
 
-  /** mcp.CLOUD_RELAY.17 — connections made with this phone's other Brazilian form find this room. Never blocks auth. */
+  /** mcp.CLOUD_RELAY.17, phone-alias.AR.2 — connections made with this phone's other written form (BR or AR) find this room. Never blocks auth. */
   private rememberAlias(phone: string, roomRef: string): void {
     const pending = rememberPhoneAlias(this.env.OAUTH_KV, phone, roomRef, this.env.PHONE_REF_SECRET).catch((e) => {
       console.warn("[RelayRoom] alias not recorded:", e instanceof Error ? e.message : e);

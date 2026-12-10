@@ -1,0 +1,23 @@
+feature:
+  name: phone-alias
+  product: mcp-relay
+  description: >
+    One phone line, two written forms. The relay names an account by HMAC(phone as given), so a line written two ways
+    was two accounts and an AI app connected with one form never reached the extension signed in with the other
+    ("Extension not connected"). The Brazilian case is mcp.CLOUD_RELAY.17 (kext/features/mcp/mcp.feature.yaml in the
+    kaptionai repo); this spec adds Argentina through the same mechanism.
+
+components:
+  AR:
+    description: Argentine mobile numbers with and without the 9 after 54.
+    requirements:
+      1: 54 + N and 549 + N, where N is a 10-digit Argentine national number (area code starting 1–3), are the other written form of each other; every other non-Brazilian number has no other form.
+      2: >-
+        The Argentine forms take every path the Brazilian forms of mcp.CLOUD_RELAY.17 take: the extension's sign-in records
+        the alias of the other form's account, a tool call whose own room has no extension follows it once (usage
+        accounting, manage families and metering phone included), Connected apps lists and disconnects both forms'
+        connections, and the usage ledger merges both forms.
+      3: Existing connections made with either form start working without re-linking once the extension signs in again (every sign-in writes the alias when missing); no stored data is moved.
+      4:
+        requirement: The legacy "15" mobile prefix (54 + area + 15 + subscriber) is not aliased.
+        note: Argentine area codes are 2–4 digits, so where the 15 sits in the digits is ambiguous; WhatsApp never uses that form.

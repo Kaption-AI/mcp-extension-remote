@@ -15,7 +15,14 @@
  * - Connected apps lists and disconnects the connections of both forms.
  *
  * Only Brazilian mobile numbers have a second form: 55, a two-digit area code (11–99, no zero), and a subscriber
- * number starting 6–9 (with or without the 9 in front). Landlines (subscriber 2–5) and every other country have none.
+ * number starting 6–9 (with or without the 9 in front). Landlines (subscriber 2–5) have none.
+ *
+ * phone-alias.AR.1 — Argentina has the same problem the other way round: WhatsApp writes a mobile line 54 + 9 + the
+ * 10-digit national number (area code + subscriber, area codes start 1–3), while people often type it without the 9
+ * (Rumo account 1 conv 2727: a ChatGPT connection made as 542975486455, the extension signed in as 5492975486455).
+ * The national number is unique across mobiles and landlines, so 54 + N and 549 + N are always one line. The legacy
+ * "15" mobile prefix (54 + area + 15 + subscriber) is not handled: area codes are 2–4 digits, so where the 15 sits is
+ * ambiguous (phone-alias.AR.4). Every other country has no second form.
  */
 import { deriveAccountRef, normalizeAndValidatePhone } from "./otp";
 import type { Env } from "./types";
@@ -24,6 +31,8 @@ import type { RelayCallExtra } from "./relay-room";
 
 const BR_WITH_NINE = /^55([1-9][1-9])9([6-9]\d{7})$/;
 const BR_WITHOUT_NINE = /^55([1-9][1-9])([6-9]\d{7})$/;
+const AR_WITH_NINE = /^549([1-3]\d{9})$/;
+const AR_WITHOUT_NINE = /^54([1-3]\d{9})$/;
 
 /** Alias records outlive a long absence; every extension sign-in renews them. */
 export const PHONE_ALIAS_TTL_SECONDS = 400 * 24 * 3600;
@@ -41,11 +50,27 @@ export function brazilMobileVariant(phone: string): string | null {
   return null;
 }
 
+/** phone-alias.AR.1 — the same Argentine line written the other way (549 + N ⇄ 54 + N), or null when there is none. */
+export function argentinaMobileVariant(phone: string): string | null {
+  const normalized = normalizeAndValidatePhone(phone);
+  if (!normalized) return null;
+  let match = AR_WITH_NINE.exec(normalized);
+  if (match) return `54${match[1]}`;
+  match = AR_WITHOUT_NINE.exec(normalized);
+  if (match) return `549${match[1]}`;
+  return null;
+}
+
+/** phone-alias.AR.2 — the other written form of this line (Brazil or Argentina), or null when it has only one. */
+export function phoneVariant(phone: string): string | null {
+  return brazilMobileVariant(phone) ?? argentinaMobileVariant(phone);
+}
+
 /** The account references of every form of this phone: its own first, then the other form's (if any). */
 export async function accountRefsForPhone(phone: string, secret: string): Promise<string[]> {
   const own = await deriveAccountRef(phone, secret);
   if (!own) return [];
-  const variant = brazilMobileVariant(phone);
+  const variant = phoneVariant(phone);
   const other = variant ? await deriveAccountRef(variant, secret) : null;
   return other && other !== own ? [own, other] : [own];
 }
@@ -60,7 +85,7 @@ export async function rememberPhoneAlias(
   roomRef: string,
   secret: string,
 ): Promise<void> {
-  const variant = brazilMobileVariant(phone);
+  const variant = phoneVariant(phone);
   if (!variant) return;
   const otherRef = await deriveAccountRef(variant, secret);
   if (!otherRef || otherRef === roomRef) return;
@@ -145,7 +170,7 @@ export async function manageFeaturesWithAlias(
 
 /**
  * business-plans.MCP_LEDGER.16 — the phone of the extension that answers `accountRef`'s calls (its own room's, else its
- * Brazilian other form's, as relayWithAlias routes), for the usage ledger's questions to rest-api. null when none.
+ * other written form's, as relayWithAlias routes), for the usage ledger's questions to rest-api. null when none.
  */
 export async function meteringPhoneWithAlias(env: Pick<Env, "RELAY_ROOM" | "OAUTH_KV">, accountRef: string): Promise<string | null> {
   const own = await env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(accountRef)).meteringPhone();

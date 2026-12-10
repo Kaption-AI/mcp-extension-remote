@@ -333,7 +333,7 @@ describe("mcp.CLOUD_RELAY.17 a Brazilian mobile number with or without the 9 is 
     expect(removed.status).toBe(200);
     const after = (await (await relay.call("/ext/connections", { headers: auth })).json()) as { connections: unknown[] };
     expect(after.connections).toEqual([]);
-    expect(await accountRefsForPhone("5491155551234", PHONE_REF_SECRET)).toHaveLength(1);
+    expect(await accountRefsForPhone("14155551234", PHONE_REF_SECRET)).toHaveLength(1); // US: one form only
   });
 });
 
