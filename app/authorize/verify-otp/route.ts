@@ -19,6 +19,7 @@ import { DEFAULT_CONNECTION_LIFETIME } from "@/src/connection-lifetime-options";
 import { jsonError } from "@/app/i18n";
 import { anotherAppMetadata, audit, gateSignIn, RATE_LIMITED_MESSAGE, takeConnection } from "@/src/another-app";
 import { logConnectionSource } from "@/src/connection-source";
+import { consentMetadataFor } from "@/src/consent-permissions";
 
 export async function POST(request: Request): Promise<Response> {
   // [M7] Validate Content-Type
@@ -96,6 +97,9 @@ export async function POST(request: Request): Promise<Response> {
   // mcp.ANOTHER_APP.8 — an unknown website's connection always ends after 90 days without use.
   const lifetime = anotherAppHost ? "inactive-90d" : connectionLifetime;
 
+  // mcp-connection-permissions.RELAY.2-3 — the consent page's permission choice, stored as the plan allows.
+  const permissionMetadata = await consentMetadataFor(env, phone, accountRef, raw).catch(() => ({}));
+
   try {
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       // `metadata.lifetime` is readable without decrypting the grant (the
@@ -107,6 +111,7 @@ export async function POST(request: Request): Promise<Response> {
         // mcp-connect-source.RELAY.1 — the phone-code sign-in, no Kaption code: an address pasted into an app.
         source: "other_app",
         ...(anotherAppHost ? anotherAppMetadata(anotherAppHost) : {}),
+        ...permissionMetadata,
       },
       props: {
         accountRef,

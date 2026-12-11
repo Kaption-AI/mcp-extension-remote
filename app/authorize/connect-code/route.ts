@@ -28,6 +28,7 @@ import { rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
 import { CONNECT_V2_COOKIE } from "@/src/connect-flow-v2";
 import { anotherAppMetadata, audit, gateSignIn, RATE_LIMITED_MESSAGE, takeConnection, UNAVAILABLE_MESSAGE } from "@/src/another-app";
 import { logConnectionSource } from "@/src/connection-source";
+import { consentMetadataFor } from "@/src/consent-permissions";
 
 const EXPIRED = "This code doesn't work any more. Get a new one in Kaption → AI Connectors, then paste it here.";
 
@@ -36,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("Invalid content type", { status: 400, code: "invalid_content_type" });
   }
   const { env } = getCloudflareContext() as unknown as { env: Env };
-  let body: { code?: unknown; remembered?: unknown; oauthReqInfo?: unknown; connectionLifetime?: unknown; trustedSite?: unknown };
+  let body: { code?: unknown; remembered?: unknown; oauthReqInfo?: unknown; connectionLifetime?: unknown; trustedSite?: unknown; permissions?: unknown; hideLists?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -119,6 +120,8 @@ export async function POST(request: Request): Promise<Response> {
 
   // mcp.ANOTHER_APP.8 — an unknown website's connection always ends after 90 days without use.
   const connectionLifetime = anotherAppHost ? "inactive-90d" : parseConnectionLifetime(body.connectionLifetime);
+  // mcp-connection-permissions.RELAY.2-3 — the consent page's permission choice, stored as the plan allows.
+  const permissionMetadata = await consentMetadataFor(env, phone, accountRef, body).catch(() => ({}));
   try {
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       metadata: {
@@ -127,6 +130,7 @@ export async function POST(request: Request): Promise<Response> {
         // mcp-connect-source.RELAY.1 — a Kaption connect code: started in the extension or the desktop app.
         source: "kaption_app",
         ...(anotherAppHost ? anotherAppMetadata(anotherAppHost) : {}),
+        ...permissionMetadata,
       },
       props: { accountRef, connectionLifetime },
       request: oauthReq,

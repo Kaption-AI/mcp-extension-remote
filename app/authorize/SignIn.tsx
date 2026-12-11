@@ -21,6 +21,16 @@ import {
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
 import { pasteHintKey } from "@/src/connect-flow-v2";
+import ConsentPermissions, { consentBody, type ConsentChoice, type ConsentListOption, type ConsentVariant } from "./ConsentPermissions";
+
+/** mcp-connection-permissions.RELAY.2-3, RELAY.8 — the consent page's permissions for a known account. */
+export interface ConsentProps {
+  variant: Exclude<ConsentVariant, "unknown">;
+  lists: ConsentListOption[];
+  trialDays: number | null;
+  trialEnds: string | null;
+  trialUsed: boolean;
+}
 
 export default function SignIn({
   oauthReqInfo,
@@ -30,6 +40,7 @@ export default function SignIn({
   destination,
   unknownHost = null,
   v2 = false,
+  consent = null,
 }: {
   oauthReqInfo: string;
   loginHint?: string;
@@ -40,6 +51,8 @@ export default function SignIn({
   unknownHost?: string | null;
   /** mcp-connect-flow.FLAG.3 — the v2 screens (SIGNIN.1-4); false: today's page, unchanged. */
   v2?: boolean;
+  /** mcp-connection-permissions.RELAY.2-3 — null: no permissions on this page (today's page). */
+  consent?: ConsentProps | null;
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"code" | "phone">(loginHint ? "phone" : "code");
@@ -50,6 +63,10 @@ export default function SignIn({
   const [loading, setLoading] = useState(false);
   // mcp.ANOTHER_APP.5 — "I know and trust this site", shared by the code and the phone forms.
   const [trusted, setTrusted] = useState(false);
+  // mcp-connection-permissions.RULE.6 — Business starts at the recommended choice even when the row stays collapsed.
+  const [choice, setChoice] = useState<ConsentChoice>(() => (consent ? consentBody(consent.variant, "organize", true, false, [], []) : {}));
+  const showConsent = !!consent && useRemembered && !!rememberedFor;
+  const allowLabel = showConsent && consent!.variant !== "free";
   const app = appName || t("signin.this_app");
   const blocked = !!unknownHost && !trusted;
 
@@ -89,6 +106,7 @@ export default function SignIn({
           connectionLifetime: lifetime,
           ...(unknownHost ? { trustedSite: trusted } : {}),
           ...(useRemembered ? { remembered: true } : { code }),
+          ...(showConsent ? choice : {}),
         }),
       });
       const data = (await res.json()) as {
@@ -179,6 +197,17 @@ export default function SignIn({
           </>
         )}
 
+        {showConsent && (
+          <ConsentPermissions
+            variant={consent!.variant}
+            lists={consent!.lists}
+            trialDays={consent!.trialDays}
+            trialEnds={consent!.trialEnds}
+            trialUsed={consent!.trialUsed}
+            onChange={setChoice}
+          />
+        )}
+
         {error && (
           <p className="text-red-500 text-[13px] mt-3" role="alert">
             {translateError(t, error, "signin.connect_failed")}
@@ -193,10 +222,13 @@ export default function SignIn({
         >
           {loading
             ? t("signin.connecting")
-            : v2 && !(useRemembered && rememberedFor)
-              ? t("signin.continue")
-              : t("signin.connect")}
+            : allowLabel
+              ? t("perm.allow")
+              : v2 && !(useRemembered && rememberedFor)
+                ? t("signin.continue")
+                : t("signin.connect")}
         </button>
+        {allowLabel && <p className="text-xs text-neutral-500 mt-2.5 text-center">{t("perm.change_later")}</p>}
       </form>
 
       {!v2 ? (

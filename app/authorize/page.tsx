@@ -11,6 +11,31 @@ import { CONNECT_V2_COOKIE, signInV2 } from "@/src/connect-flow-v2";
 import SetupSignIn from "./SetupSignIn";
 import { setupScreenFor } from "@/src/setup-signin";
 import { normalizeSetupRef } from "@/src/setup-id";
+import { deriveAccountRef } from "@/src/otp";
+import { consentLists, consentPlan, consentVariant, permissionsOnFor, trialDaysLeft } from "@/src/consent-permissions";
+import type { ConsentProps } from "./SignIn";
+
+/**
+ * mcp-connection-permissions.RELAY.2-3, RELAY.8 — the consent page's permissions for a known account (a remembered
+ * Kaption code): only while its extension has the feature on and its plan is known. Null otherwise (today's page).
+ */
+async function consentFor(env: Env, phone: string, lang: string): Promise<ConsentProps | null> {
+  const accountRef = await deriveAccountRef(phone, env.PHONE_REF_SECRET);
+  if (!accountRef || !(await permissionsOnFor(env, accountRef))) return null;
+  const plan = await consentPlan(env, phone);
+  const variant = consentVariant(plan);
+  if (variant === "unknown") return null;
+  const lists = await consentLists(env, accountRef);
+  let trialEnds: string | null = null;
+  if (variant === "trial" && plan.trialUntil !== null) {
+    try {
+      trialEnds = new Date(plan.trialUntil).toLocaleDateString(lang, { day: "numeric", month: "short" });
+    } catch {
+      trialEnds = null;
+    }
+  }
+  return { variant, lists, trialDays: trialDaysLeft(plan), trialEnds, trialUsed: plan.trialUsed };
+}
 
 /**
  * mcp.CONNECT_CODE.5 — the app asking to connect, by the name it registered with (Claude, ChatGPT…), and where signing
@@ -48,11 +73,12 @@ export default async function AuthorizePage({
   const loginHint =
     typeof params._loginHint === "string" ? params._loginHint : "";
   // mcp.CONNECT_CODE.8 — ?lang=, the kaption_lang cookie /connect set, or Accept-Language.
-  const { t } = await getServerT(params.lang);
+  const { t, lang } = await getServerT(params.lang);
 
   // mcp.CONNECT_CODE.4 — a code the /connect page remembered on this browser: only its masked phone reaches the page;
   // the code itself stays in the HttpOnly cookie and is spent server-side.
   let rememberedFor: string | null = null;
+  let consent: ConsentProps | null = null;
   let appName: string | null = null;
   let destination: string | null = null;
   let unknownHost: string | null = null;
@@ -70,6 +96,7 @@ export default async function AuthorizePage({
     if (remembered) {
       const phone = await peekConnectCode(connectDeps(env), remembered);
       rememberedFor = phone ? maskPhone(phone) : null;
+      if (phone && oauthReqInfo) consent = await consentFor(env, phone, lang).catch(() => null);
     }
     if (oauthReqInfo) ({ name: appName, destination, unknownHost } = await clientInfo(env, oauthReqInfo));
   } catch {
@@ -90,10 +117,10 @@ export default async function AuthorizePage({
             setupId={setupId}
             oauthReqInfo={oauthReqInfo}
             setupRef={typeof params._ref === "string" ? normalizeSetupRef(params._ref) : null}
-            fallback={<SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />}
+            fallback={<SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} consent={consent} />}
           />
         ) : (
-          <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} />
+          <SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} consent={consent} />
         )}
       </Suspense>
     </div>

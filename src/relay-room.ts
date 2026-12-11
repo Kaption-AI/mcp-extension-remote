@@ -15,6 +15,7 @@
  * so that the DO can hibernate and resume without losing the connection.
  */
 
+import type { ConnectionStamp } from "./connection-permissions";
 import { mediaLinksOffer } from "./media-links";
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./types";
@@ -162,6 +163,11 @@ export interface RelayCallExtra {
   resume?: { retry: boolean };
   /** mcp.RELAY_FILES.1 — download_media's offer of a download link (set by the room itself). */
   mediaLinks?: Record<string, unknown> | null;
+  /**
+   * mcp-connection-permissions.RELAY.1 — the connection (OAuth grant) behind the call and the permission choice stored
+   * with it, sent as kaption.connection. Set by the MCP session, never from a tool's arguments.
+   */
+  connection?: ConnectionStamp | null;
 }
 
 /** mcp.RELAY_FILES.10 — a call kept open by a large-file upload: 2 minutes after each progress mark, 15 minutes in all. */
@@ -404,6 +410,8 @@ export class RelayRoom extends DurableObject<Env> {
       ...(resume ? { resume: { kind: resume.kind, waitMs: resume.waitMs } } : {}),
       // mcp.RELAY_FILES.1 — where and how a large file is uploaded for a link.
       ...(extra.mediaLinks ? { media_links: extra.mediaLinks } : {}),
+      // mcp-connection-permissions.RELAY.1, RELAY.7 — the connection behind the call (absent for internal calls).
+      ...(extra.connection?.id ? { connection: extra.connection } : {}),
     };
     ws.send(
       JSON.stringify({

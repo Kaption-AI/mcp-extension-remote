@@ -117,7 +117,16 @@ describe("mcp-local-hub-growth.CLIENT.3 the session's client on every relayed ca
     await kv.put("client:c1", JSON.stringify({ clientName: "ChatGPT <connector>" }));
     const { agent, room } = await agentFor({ kv, grantId: "g1" });
     await (agent as any).relayToExtension("acct_test", "query", {});
-    expect(room.extras).toEqual([{ client: { name: "ChatGPT connector", version: "" } }]);
+    // mcp-connection-permissions.RELAY.1 — the session's grant rides beside the call as its connection.
+    expect(room.extras).toEqual([{ client: { name: "ChatGPT connector", version: "" }, connection: { id: "g1" } }]);
+  });
+
+  it("mcp-connection-permissions.RELAY.1 — the grant's stored permission choice rides in the connection stamp", async () => {
+    const kv = new FakeKV();
+    await kv.put("grant:acct_test:g2", JSON.stringify({ clientId: "c1", metadata: { permissions: { level: "read", masking: true, lists: ["7"] } } }));
+    const { agent, room } = await agentFor({ kv, grantId: "g2" });
+    await (agent as any).relayToExtension("acct_test", "query", {});
+    expect(room.extras[0].connection).toEqual({ id: "g2", level: "read", masking: true, lists: ["7"] });
   });
 
   it("mcp-local-hub-growth.CLIENT.3 — with neither, nothing is added beside the call", async () => {

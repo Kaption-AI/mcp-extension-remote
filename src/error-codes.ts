@@ -119,6 +119,8 @@ export const ERROR_GROUPS: ErrorGroup[] = [
     codes: [
       { code: "invalid_account_id", status: "400", meaning: "The account id is not valid." },
       { code: "invalid_connection_id", status: "400", meaning: "The connection id is not valid." },
+      { code: "invalid_permissions", status: "400", meaning: "The permissions must be {level, masking} with level read, organize or full, or {clear: true}." },
+      { code: "connection_not_found", status: "404", meaning: "This account has no connection with that id." },
       { code: "invalid_phones", status: "400", meaning: "The phone list is empty, too long, or holds a number of the wrong length." },
       { code: "invalid_cycle", status: "400", meaning: "from and to must be epoch milliseconds, at most 32 days apart." },
       { code: "invalid_month", status: "400", meaning: "month must be YYYY-MM." },

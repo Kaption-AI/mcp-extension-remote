@@ -151,7 +151,8 @@ async function connect(
     userId,
     lifetime,
     redirectUri = REDIRECT_URI,
-  }: { clientId: string; userId: string; lifetime?: ConnectionLifetime; redirectUri?: string },
+    extraMetadata = {},
+  }: { clientId: string; userId: string; lifetime?: ConnectionLifetime; redirectUri?: string; extraMetadata?: Record<string, unknown> },
 ): Promise<Tokens> {
   const authorize = new URL(`${ORIGIN}/authorize`);
   authorize.search = new URLSearchParams({
@@ -169,7 +170,7 @@ async function connect(
     userId,
     scope: request.scope,
     // A connection from before lifetimes carries neither field.
-    metadata: lifetime ? { label: "WhatsApp", lifetime } : { label: "WhatsApp" },
+    metadata: { ...(lifetime ? { label: "WhatsApp", lifetime } : { label: "WhatsApp" }), ...extraMetadata },
     props: lifetime ? { accountRef: userId, connectionLifetime: lifetime } : { accountRef: userId },
   });
   const code = new URL(redirectTo).searchParams.get("code") ?? "";
@@ -394,6 +395,60 @@ describe("Connected apps — /ext/connections (mcp.CLOUD_RELAY.12)", () => {
     const preflight = await relay.call("/ext/connections/some-id", { method: "OPTIONS" });
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get("access-control-allow-methods")).toContain("DELETE");
+  });
+});
+
+describe("mcp-connection-permissions.RELAY.6 the level stored with a connection", () => {
+  it("mcp-connection-permissions.RELAY.6, UI_CONNECTIONS.1 — the list shows each connection's stored level; PUT changes it and the clear drops every one", async () => {
+    const relay = createRelay();
+    const account = (await deriveAccountRef(PHONE, PHONE_REF_SECRET))!;
+    const claude = await register(relay, "Claude");
+    const chatgpt = await register(relay, "ChatGPT");
+    await connect(relay, { clientId: claude, userId: account, lifetime: "inactive-90d", extraMetadata: { permissions: { level: "organize", masking: true } } });
+    advanceDays(1);
+    await connect(relay, { clientId: chatgpt, userId: account, lifetime: "inactive-90d" });
+    const headers = { Authorization: `Bearer ${await kaptionJwt(PHONE)}`, "Content-Type": "application/json" };
+    const list = async () => ((await (await relay.call("/ext/connections", { headers })).json()) as { connections: Array<ConnectionView & { permissions: unknown }> }).connections;
+
+    let connections = await list();
+    expect(connections.map((c) => [c.appName, c.permissions])).toEqual([["ChatGPT", null], ["Claude", { level: "organize", masking: true }]]);
+    const claudeId = connections[1].id;
+
+    const put = await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "full", masking: false }) });
+    expect(put.status).toBe(200);
+    expect(put.headers.get("access-control-allow-origin")).toBe("*");
+    connections = await list();
+    expect(connections[1].permissions).toEqual({ level: "full", masking: false });
+
+    expect((await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "admin" }) })).status).toBe(400);
+    expect((await relay.call(`/ext/connections/not-mine/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "read" }) })).status).toBe(404);
+
+    const cleared = await relay.call("/ext/connections/permissions/clear", { method: "POST", headers });
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { cleared: number }).cleared).toBe(2);
+    connections = await list();
+    expect(connections.map((c) => c.permissions)).toEqual([null, null]);
+
+    // { clear: true } on one connection, then a new level again.
+    await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "read", masking: true }) });
+    expect((await list())[1].permissions).toEqual({ level: "read", masking: true });
+    await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ clear: true }) });
+    expect((await list())[1].permissions).toBeNull();
+  });
+
+  it("mcp-connection-permissions.RELAY.6 — never another account's connection, and only with the extension's Kaption session", async () => {
+    const relay = createRelay();
+    const someoneElse = (await deriveAccountRef(OTHER_PHONE, PHONE_REF_SECRET))!;
+    const claude = await register(relay);
+    const theirs = await connect(relay, { clientId: claude, userId: someoneElse, lifetime: "inactive-90d" });
+    const { grantId } = grantRefFromToken(theirs.refresh_token)!;
+    const headers = { Authorization: `Bearer ${await kaptionJwt(PHONE)}`, "Content-Type": "application/json" };
+    expect((await relay.call(`/ext/connections/${grantId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "read" }) })).status).toBe(404);
+    expect((await relay.call(`/ext/connections/${grantId}/permissions`, { method: "PUT", body: JSON.stringify({ level: "read" }) })).status).toBe(401);
+    expect((await relay.call("/ext/connections/permissions/clear", { method: "POST" })).status).toBe(401);
+    const preflight = await relay.call(`/ext/connections/${grantId}/permissions`, { method: "OPTIONS" });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("PUT");
   });
 });
 
