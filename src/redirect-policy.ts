@@ -47,6 +47,9 @@ export const KNOWN_CLIENT_DOMAINS = [
   "n8n.cloud",
   // Instinct (personal AI assistant; connected apps at app.instinct.com)
   "instinct.com",
+  // Google Antigravity (local: antigravity.google/oauth-callback; Remote Agents: antigravity.google.com/oauth/callback)
+  "antigravity.google",
+  "antigravity.google.com",
   // VS Code's web redirect (vscode.dev/redirect)
   "vscode.dev",
 ] as const;

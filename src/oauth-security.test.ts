@@ -190,6 +190,10 @@ describe("mcp.CLOUD_RELAY.16 only known AI apps and this computer receive a sign
     expect(classifyRedirectUri("https://app.instinct.com/oauth/callback")).toBe("web");
     expect(classifyRedirectUri("https://instinct.com.attacker.example/cb")).toBeNull();
     expect(classifyRedirectUri("https://myinstinct.com/cb")).toBeNull();
+    expect(classifyRedirectUri("https://antigravity.google/oauth-callback")).toBe("web");
+    expect(classifyRedirectUri("https://antigravity.google.com/oauth/callback")).toBe("web");
+    expect(classifyRedirectUri("https://antigravity.google.attacker.example/cb")).toBeNull();
+    expect(classifyRedirectUri("https://evil-antigravity.google/oauth-callback")).toBeNull();
     // Refused registrations log only the host of each refused redirect, never its path or query.
     expect(refusedRedirectHosts(["https://claude.ai/api/mcp/auth_callback", "https://new-app.example/cb?code=x", "junk"])).toEqual(["new-app.example", "invalid"]);
     expect(checkClientRegistration({ clientMetadata: { redirect_uris: [CLAUDE_REDIRECT] } })).toBeUndefined();
