@@ -58,6 +58,7 @@ import {
   type DayRow,
 } from "./usage";
 import { RelayMCP } from "./relay-mcp";
+import { connectionStamp, parsePermissions, setOverride } from "./connection-permissions";
 import { RelayRoom, ROOM_ACCOUNT_HEADER } from "./relay-room";
 import { DeploymentChainDO } from "./deployment-chain";
 import {
@@ -367,8 +368,9 @@ outerApp.get("/ws/ext", async (c) => {
 // extension calls these from its service worker with its Kaption JWT.
 const CONNECTIONS_CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization",
+  // mcp-connection-permissions.RELAY.6 — PUT and POST for the permission level stored with a connection.
+  "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -483,7 +485,23 @@ outerApp.get("/ext/connections", async (c) => {
           ? { ...connection, usage: usage.byConnection.get(connection.id) ?? { month: usage.month, calls: 0, ok: 0 } }
           : connection,
       );
-    return c.json({ connections }, 200, { ...CONNECTIONS_CORS, "Cache-Control": "no-store" });
+    // mcp-connection-permissions.RELAY.6, UI_CONNECTIONS.1 — the level stored with each connection (null: none), so
+    // Kaption can show and reconcile it. The list never fails over it.
+    const withPermissions = await Promise.all(
+      connections.map(async (connection) => {
+        let stamp = null;
+        for (const userId of userIds) {
+          stamp = await connectionStamp(c.env.OAUTH_KV, userId, connection.id).catch(() => null);
+          if (stamp?.level || stamp?.hideLists) break;
+        }
+        return {
+          ...connection,
+          permissions: stamp?.level ? { level: stamp.level, masking: stamp.masking !== false, ...(stamp.lists ? { lists: stamp.lists } : {}) } : null,
+          ...(stamp?.hideLists ? { hideLists: stamp.hideLists } : {}),
+        };
+      }),
+    );
+    return c.json({ connections: withPermissions }, 200, { ...CONNECTIONS_CORS, "Cache-Control": "no-store" });
   } catch (e: any) {
     console.error("[connections] list failed:", e?.message || e);
     return problem({ status: 500, code: "internal_error", detail: "Could not load connections", headers: CONNECTIONS_CORS, extra: { error: "Could not load connections" } });
@@ -505,6 +523,68 @@ outerApp.delete("/ext/connections/:grantId", async (c) => {
   } catch (e: any) {
     console.error("[connections] disconnect failed:", e?.message || e);
     return problem({ status: 500, code: "internal_error", detail: "Could not disconnect", headers: CONNECTIONS_CORS, extra: { error: "Could not disconnect" } });
+  }
+});
+
+outerApp.options("/ext/connections/:grantId/permissions", () => new Response(null, { status: 204, headers: CONNECTIONS_CORS }));
+outerApp.options("/ext/connections/permissions/clear", () => new Response(null, { status: 204, headers: CONNECTIONS_CORS }));
+
+/**
+ * mcp-connection-permissions.RELAY.6 — Kaption sets the level stored with one of the account's connections
+ * ({level, masking, lists?}) or clears it ({clear: true}); the next call's stamp and the relay's double-check follow.
+ * Authorized like DELETE /ext/connections/:grantId (the extension's JWT names the phone; only its own grants).
+ */
+outerApp.put("/ext/connections/:grantId/permissions", async (c) => {
+  const userIds = await accountsFromBearer(c.req.header("Authorization"), c.env);
+  if (userIds.length === 0) return unauthorizedConnections();
+  const grantId = c.req.param("grantId");
+  if (!/^[^\s:/]{1,256}$/.test(grantId)) {
+    return problem({ status: 400, code: "invalid_connection_id", detail: "Invalid connection id", headers: CONNECTIONS_CORS, extra: { error: "Invalid connection id" } });
+  }
+  let body: unknown = null;
+  try { body = await c.req.json(); } catch { body = null; }
+  const clear = !!body && typeof body === "object" && (body as { clear?: unknown }).clear === true;
+  const choice = clear ? null : parsePermissions(body);
+  if (!clear && !choice) {
+    return problem({ status: 400, code: "invalid_permissions", detail: "Expected {level, masking} or {clear: true}", headers: CONNECTIONS_CORS, extra: { error: "Invalid permissions" } });
+  }
+  try {
+    let found = false;
+    for (const userId of userIds) {
+      if (!(await c.env.OAUTH_KV.get(`grant:${userId}:${grantId}`))) continue;
+      found = true;
+      await setOverride(c.env.OAUTH_KV, userId, grantId, clear ? { cleared: true } : choice!);
+    }
+    if (!found) return problem({ status: 404, code: "connection_not_found", detail: "No such connection", headers: CONNECTIONS_CORS, extra: { error: "No such connection" } });
+    return c.json({ ok: true, permissions: clear ? null : choice }, 200, CONNECTIONS_CORS);
+  } catch (e: any) {
+    console.error("[connections] permissions failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not save permissions", headers: CONNECTIONS_CORS, extra: { error: "Could not save permissions" } });
+  }
+});
+
+/** mcp-connection-permissions.RELAY.6, PLAN.5 — clears the level stored with every connection of the account. */
+outerApp.post("/ext/connections/permissions/clear", async (c) => {
+  const userIds = await accountsFromBearer(c.req.header("Authorization"), c.env);
+  if (userIds.length === 0) return unauthorizedConnections();
+  try {
+    const helpers = oauthApi(c.env);
+    let cleared = 0;
+    for (const userId of userIds) {
+      let cursor: string | undefined;
+      do {
+        const page = await helpers.listUserGrants(userId, { cursor, limit: 100 });
+        for (const grant of page.items) {
+          await setOverride(c.env.OAUTH_KV, userId, grant.id, { cleared: true });
+          cleared += 1;
+        }
+        cursor = page.cursor;
+      } while (cursor);
+    }
+    return c.json({ ok: true, cleared }, 200, CONNECTIONS_CORS);
+  } catch (e: any) {
+    console.error("[connections] permissions clear failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not clear permissions", headers: CONNECTIONS_CORS, extra: { error: "Could not clear permissions" } });
   }
 });
 

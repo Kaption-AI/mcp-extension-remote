@@ -14,6 +14,7 @@ import {
   type ToolDefinition,
 } from "./tools";
 import { NO_ACCOUNT_TEXT, toolErrorText } from "./tool-errors";
+import { connectionStamp as readConnectionStamp, PERMISSION_REFUSAL_CODE, relayRefusal, type ConnectionStamp } from "./connection-permissions";
 import { INLINE_FILE_TOOLS, scrubInlineMedia } from "./media-scrub";
 import { takeUsageNotice } from "./usage-notice";
 import type { Env } from "./types";
@@ -214,6 +215,8 @@ export class RelayMCP extends McpAgent<Env> {
     }
     this.syncQueryIncremental(incremental);
     this.syncSendLimits(sendLimitsVisible([features]));
+    // mcp-connection-permissions.RELAY.5, FLAG.1 — the double-check only while this account's extension has the feature.
+    this.permissionsOn = features?.connection_permissions === true;
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
     this.manageVisible = next;
@@ -422,6 +425,15 @@ export class RelayMCP extends McpAgent<Env> {
           // user instead of their own error; the instruction tells the assistant not to retry (mcp-usage-ledger.NO_ACCESS.7).
           const notice = this.disabledGate?.notice() ?? { reason: "other" as const, url: null };
           return noticeResult(disabledText, notice.reason, notice.url);
+        }
+        // mcp-connection-permissions.RELAY.5 — the level stored with this grant, double-checked before anything is
+        // reserved or relayed (the computer checks again and stays the authority).
+        const stamp = await this.connectionStamp(accountRef).catch(() => null);
+        const permissionText = relayRefusal(this.permissionsOn ? stamp?.level : undefined, tool.name, routed.method, routed.params as Record<string, unknown>);
+        if (permissionText) {
+          failure = { code: PERMISSION_REFUSAL_CODE };
+          this.recordUsage(usage, failure, Date.now() - started);
+          return { content: [{ type: "text" as const, text: permissionText }], isError: true };
         }
         // mcp-usage-ledger.SINGLE.4 — an account rest-api holds to a weekly number has this call reserved in its ledger
         // before it runs and refused past the number; mcp-usage-pricing.USAGE.5 — a usage phone also learns what is left.
@@ -840,11 +852,42 @@ export class RelayMCP extends McpAgent<Env> {
   ): Promise<unknown> {
     // mcp-local-hub-growth.CLIENT.3 — the session's client travels beside the call (beside `kaption`).
     const client = await this.callClient(accountRef).catch(() => null);
+    // mcp-connection-permissions.RELAY.1 — the connection (and its stored choice) beside the call.
+    const connection = await this.connectionStamp(accountRef);
     // mcp.CLOUD_RELAY.17 — follows a Brazilian number's other form when this account has no extension.
     return relayWithAliasSettled(this.env, accountRef, method, params, {
       ...(metered ? { metered: true } : {}),
       ...(client ? { client } : {}),
       ...(retry ? { resume: { retry: true } } : {}),
+      ...(connection ? { connection } : {}),
     });
   }
+
+  /** mcp-connection-permissions.FLAG.1 — this account's extension said features.connection_permissions true. */
+  private permissionsOn = false;
+
+  /** The stamp read last, and when (a change applies within STAMP_TTL_MS; RELAY.6). */
+  private stampCache: { at: number; stamp: ConnectionStamp | null } | null = null;
+
+  /**
+   * mcp-connection-permissions.RELAY.1 — this session's connection stamp: its OAuth grant id, and the permission choice
+   * stored with the grant (or Kaption's override). Null without a grant (an older session): nothing is stamped.
+   */
+  private async connectionStamp(accountRef: string): Promise<ConnectionStamp | null> {
+    const grantId = this.getGrantId();
+    if (!grantId) return null;
+    const now = Date.now();
+    if (this.stampCache && now - this.stampCache.at < STAMP_TTL_MS) return this.stampCache.stamp;
+    let stamp: ConnectionStamp | null;
+    try {
+      stamp = await readConnectionStamp(this.env.OAUTH_KV, accountRef, grantId);
+    } catch {
+      stamp = { id: grantId };
+    }
+    this.stampCache = { at: now, stamp };
+    return stamp;
+  }
 }
+
+/** mcp-connection-permissions.RELAY.6 — how long a session keeps the stamp it read (a level change applies after). */
+const STAMP_TTL_MS = 15_000;

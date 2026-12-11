@@ -42,6 +42,9 @@ export interface ManageFeatures {
   /** mcp-manage-send-limits.FLAG.2 — MCP_MANAGE_SEND_LIMITS on for this account (the settings tools' descriptions
    * mention the Confirm step; no tool of its own, send-limits.ts). */
   manage_send_limits?: boolean;
+  /** mcp-connection-permissions.FLAG.1, RELAY.5 — MCP_CONNECTION_PERMISSIONS on for this account (the consent page's
+   * permissions and the relay's double-check; no tool of its own). */
+  connection_permissions?: boolean;
 }
 
 /** mcp-manage-kaption.LIST.2 — which `features` key shows each tool. */
@@ -74,7 +77,7 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
 
 export const MANAGE_KAPTION_TOOLS: readonly string[] = Object.freeze(Object.keys(MANAGE_TOOL_FEATURE));
 
-const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits'];
+const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits', 'connection_permissions'];
 
 /** Only booleans are kept; anything else (missing, "yes", 1) is unknown, which counts as no. */
 export function readManageFeatures(features: unknown): ManageFeatures {

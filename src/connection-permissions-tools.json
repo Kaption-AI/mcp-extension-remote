@@ -1,0 +1,479 @@
+{
+  "_comment": "mcp-connection-permissions.TOOLS.1-4 \u2014 the one tagged list of MCP tools: class (read/organize/send) and capability. Read by the Rust core (include_str!), the TypeScript twin and the cloud relay (vendored copy, checked). A tool or action not listed is refused for a connection with a rule. by=action|entity: the param that picks the entry; default: the entry when that param is missing or unknown (absent: refused).",
+  "tools": {
+    "call_recordings": {
+      "class": "read",
+      "cap": "read_messages"
+    },
+    "create_api_app_link": {
+      "class": "send",
+      "cap": "kaption"
+    },
+    "create_attachment_upload": {
+      "class": "send",
+      "cap": "send"
+    },
+    "create_kaption_checkout_link": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "create_tracked_links": {
+      "class": "organize",
+      "cap": "status_channels"
+    },
+    "download_media": {
+      "class": "read",
+      "cap": "media"
+    },
+    "export_chat": {
+      "class": "read",
+      "cap": "export"
+    },
+    "export_contacts": {
+      "class": "read",
+      "cap": "export"
+    },
+    "find_followups": {
+      "class": "read",
+      "cap": "search"
+    },
+    "get_analytics": {
+      "class": "read",
+      "cap": "analytics"
+    },
+    "get_api_info": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "get_avatars": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_business_agent": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "get_channel": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_chat_list": {
+      "class": "read",
+      "cap": "labels_lists"
+    },
+    "get_community": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_community_digest": {
+      "class": "read",
+      "cap": "summaries"
+    },
+    "get_contact": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_contact_groups": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_contact_note": {
+      "class": "read",
+      "cap": "notes_reminders"
+    },
+    "get_group": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "get_kaption_settings": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "get_link_clicks": {
+      "class": "read",
+      "cap": "analytics"
+    },
+    "get_reminder": {
+      "class": "read",
+      "cap": "notes_reminders"
+    },
+    "get_scheduled_message": {
+      "class": "read",
+      "cap": "schedule"
+    },
+    "kaption_help": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "kaption_plans": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "list_channels": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "list_chat_lists": {
+      "class": "read",
+      "cap": "labels_lists"
+    },
+    "list_communities": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "list_contacts": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "list_groups": {
+      "class": "read",
+      "cap": "contacts"
+    },
+    "list_reminders": {
+      "class": "read",
+      "cap": "notes_reminders"
+    },
+    "list_scheduled_channel_posts": {
+      "class": "read",
+      "cap": "status_channels"
+    },
+    "list_scheduled_messages": {
+      "class": "read",
+      "cap": "schedule"
+    },
+    "list_status_posts": {
+      "class": "read",
+      "cap": "status_channels"
+    },
+    "list_tracked_links": {
+      "class": "read",
+      "cap": "status_channels"
+    },
+    "manage_business_agent": {
+      "class": "send",
+      "cap": "kaption"
+    },
+    "manage_channels": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "get": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "scheduled": {
+          "class": "read",
+          "cap": "status_channels"
+        },
+        "create": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "update": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "post": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "schedule": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "cross_post": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "cancel": {
+          "class": "organize",
+          "cap": "status_channels"
+        }
+      }
+    },
+    "manage_chat": {
+      "by": "action",
+      "values": {
+        "archive": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "unarchive": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "mark_read": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "mark_unread": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "pin": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "unpin": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "mute": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "unmute": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "set_draft": {
+          "class": "organize",
+          "cap": "drafts"
+        },
+        "clear_draft": {
+          "class": "organize",
+          "cap": "drafts"
+        }
+      }
+    },
+    "manage_communities": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "get": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "digest": {
+          "class": "read",
+          "cap": "summaries"
+        },
+        "create": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "add_groups": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "remove_groups": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "announce": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "schedule_announcement": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "cancel": {
+          "class": "organize",
+          "cap": "status_channels"
+        }
+      }
+    },
+    "manage_labels": {
+      "by": "action",
+      "values": {
+        "add": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "remove": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "create": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "delete": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "list": {
+          "class": "read",
+          "cap": "labels_lists"
+        }
+      }
+    },
+    "manage_lists": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "labels_lists"
+        },
+        "get": {
+          "class": "read",
+          "cap": "labels_lists"
+        },
+        "create": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "edit": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "delete": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "add_chat": {
+          "class": "organize",
+          "cap": "labels_lists"
+        },
+        "remove_chat": {
+          "class": "organize",
+          "cap": "labels_lists"
+        }
+      }
+    },
+    "manage_notes": {
+      "by": "action",
+      "values": {
+        "get": {
+          "class": "read",
+          "cap": "notes_reminders"
+        },
+        "set": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        }
+      }
+    },
+    "manage_reminders": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "notes_reminders"
+        },
+        "get": {
+          "class": "read",
+          "cap": "notes_reminders"
+        },
+        "create": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        },
+        "update": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        },
+        "delete": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        },
+        "complete": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        },
+        "uncomplete": {
+          "class": "organize",
+          "cap": "notes_reminders"
+        }
+      }
+    },
+    "manage_scheduled_messages": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "schedule"
+        },
+        "get": {
+          "class": "read",
+          "cap": "schedule"
+        },
+        "create": {
+          "class": "send",
+          "cap": "schedule"
+        },
+        "update": {
+          "class": "send",
+          "cap": "schedule"
+        },
+        "send_now": {
+          "class": "send",
+          "cap": "send"
+        },
+        "delete": {
+          "class": "organize",
+          "cap": "schedule"
+        },
+        "cancel": {
+          "class": "organize",
+          "cap": "schedule"
+        },
+        "remove": {
+          "class": "organize",
+          "cap": "schedule"
+        }
+      }
+    },
+    "manage_status": {
+      "by": "action",
+      "values": {
+        "list": {
+          "class": "read",
+          "cap": "status_channels"
+        },
+        "schedule": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "cancel": {
+          "class": "organize",
+          "cap": "status_channels"
+        }
+      }
+    },
+    "query": {
+      "default": {
+        "class": "read",
+        "cap": "search"
+      },
+      "by": "entity",
+      "values": {
+        "messages": {
+          "class": "read",
+          "cap": "read_messages"
+        },
+        "transcriptions": {
+          "class": "read",
+          "cap": "read_messages"
+        }
+      }
+    },
+    "reconnect_kaption_connection": {
+      "class": "organize",
+      "cap": "kaption"
+    },
+    "report_bug": {
+      "class": "read",
+      "cap": "kaption"
+    },
+    "send_message": {
+      "class": "send",
+      "cap": "send"
+    },
+    "summarize_conversation": {
+      "class": "read",
+      "cap": "summaries"
+    },
+    "update_kaption_settings": {
+      "class": "organize",
+      "cap": "kaption"
+    }
+  }
+}
