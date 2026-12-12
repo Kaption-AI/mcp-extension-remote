@@ -219,21 +219,29 @@ describe("mcp-connection-permissions.RELAY.2-3, RELAY.8 the consent page", () =>
   it("mcp-connection-permissions.RELAY.2 — Business: a collapsed Permissions row and Allow with these permissions", () => {
     const html = page({ variant: "business", lists, trialDays: null, trialEnds: null, trialUsed: false });
     expect(html).toContain('data-testid="consent-permissions-collapsed"');
-    expect(html).toContain("Read + organize · all chats except hidden · IDs hidden");
+    expect(html).toContain("Read + organize · IDs hidden");
     expect(html).toContain("Allow with these permissions");
-    expect(html).toContain("Change later in AI Connectors → Connections.");
+    // One short row: no level explanations, no "optional" or "change later" paragraphs until "Change" is clicked.
+    expect(html).toContain(">Change<");
+    expect(html).not.toContain("Never sends");
+    expect(html).not.toContain("Change later");
   });
 
-  it("mcp-connection-permissions.RELAY.8 — trial: the days left and what happens after", () => {
+  it("mcp-connection-permissions.RELAY.8 — trial: the days left in the badge, no paragraph", () => {
     const html = page({ variant: "trial", lists, trialDays: 5, trialEnds: "16 Dec", trialUsed: false });
     expect(html).toContain("Trial · 5 days left");
-    expect(html).toContain("After 16 Dec, if you don&#x27;t keep Business");
+    expect(html).toContain('data-testid="consent-permissions-collapsed"');
+    expect(html).not.toContain("keep Business");
   });
 
-  it("mcp-connection-permissions.RELAY.3 — Free and Pro: hide Lists and the trial offer; Connect stays Connect", () => {
+  it("mcp-connection-permissions.RELAY.3 — Free and Pro: a Hide chats row (Choose opens the Lists) and the trial offer; Connect stays Connect", () => {
     const html = page({ variant: "free", lists, trialDays: null, trialEnds: null, trialUsed: false });
     expect(html).toContain('data-testid="consent-permissions-free"');
-    expect(html).toContain("Clientes VIP");
+    // Collapsed: "Hide chats from assistants" with Choose; the Lists open on click.
+    expect(html).toContain("Hide chats from assistants");
+    expect(html).toContain('data-testid="consent-hide-choose"');
+    expect(html).not.toContain("Clientes VIP");
+    expect(html).not.toContain("same access as your other assistants");
     expect(html).toContain("Try free for 7 days");
     expect(html).toContain('target="_blank"');
     expect(html).not.toContain("Allow with these permissions");
