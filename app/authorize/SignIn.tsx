@@ -228,7 +228,6 @@ export default function SignIn({
                 ? t("signin.continue")
                 : t("signin.connect")}
         </button>
-        {allowLabel && <p className="text-xs text-neutral-500 mt-2.5 text-center">{t("perm.change_later")}</p>}
       </form>
 
       {!v2 ? (
