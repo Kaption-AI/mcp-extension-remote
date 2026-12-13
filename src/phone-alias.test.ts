@@ -14,6 +14,7 @@ import {
   rememberPhoneAlias,
 } from "./phone-alias";
 import { FakeKV } from "./test-support/fake-kv";
+import arFixture from "./test-support/phone-ar-mobile.json";
 import type { Env } from "./types";
 
 const SECRET = "test-phone-ref-secret-0123456789abcdef";
@@ -112,5 +113,17 @@ describe("phone-alias.AR.2 routing, ledger and listing follow the Argentine alia
     await rememberPhoneAlias(kv as unknown as KVNamespace, "14155551234", ref, SECRET);
     const listed = await (kv as unknown as KVNamespace).list({ prefix: "ref-alias:" });
     expect(listed.keys).toEqual([]);
+  });
+});
+
+/**
+ * phone-alias.AR.6 (phone-ar-mobile.RELAY.2 in the Kaption-AI monorepo) — the relay's Argentine variant agrees with the
+ * monorepo's shared normalizer fixture (kaption-core/fixtures/mcp/phone-ar-mobile.json, copied to test-support).
+ */
+describe("phone-alias.AR.6 agrees with the shared Argentine fixture", () => {
+  const pairs = arFixture.normalize.filter((c) => c.forms.length === 2).map((c) => [c.input, c.forms] as const);
+  it.each(pairs)("phone-alias.AR.6 the two forms of %j are each other's variant", (_input, forms) => {
+    expect(argentinaMobileVariant(forms[0])).toBe(forms[1]);
+    expect(argentinaMobileVariant(forms[1])).toBe(forms[0]);
   });
 });
