@@ -54,6 +54,8 @@ export interface Env {
    * signed-in bridge serves, as before (kill switch).
    */
   MCP_BRIDGE_FALLBACK?: string;
+  /** mcp.CLOUD_RELAY.21 — "on": a read answered "still loading" is asked once of the account's next device. Default off. */
+  MCP_LOADING_FALLBACK?: string;
   /**
    * mcp-connect-flow.FLAG.3 — "on": every sign-in page shows the v2 screens (remembered code: Connect only; otherwise
    * one Kaption code field with Continue and a small "Use my number instead"). Unset or "off": only browsers that came
