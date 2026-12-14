@@ -194,6 +194,17 @@ describe("mcp.CLOUD_RELAY.16 only known AI apps and this computer receive a sign
     expect(classifyRedirectUri("https://antigravity.google.com/oauth/callback")).toBe("web");
     expect(classifyRedirectUri("https://antigravity.google.attacker.example/cb")).toBeNull();
     expect(classifyRedirectUri("https://evil-antigravity.google/oauth-callback")).toBeNull();
+    // 2026-12-14 additions: Muse (Meta), Superhuman, Zapia and widely used web MCP clients.
+    expect(classifyRedirectUri("https://agent.meta.ai/oauth/callback")).toBe("web");
+    expect(classifyRedirectUri("https://docs.superhuman.com/mcp/callback")).toBe("web");
+    expect(classifyRedirectUri("https://production.gateway.api.brainlogic.ai/oauth/callback")).toBe("web");
+    expect(classifyRedirectUri("https://poke.com/oauth/callback")).toBe("web");
+    expect(classifyRedirectUri("https://global.consent.azure-apim.net/redirect/x")).toBe("web");
+    expect(classifyRedirectUri("https://evil.azure-apim.net/redirect/x")).toBeNull();
+    expect(classifyRedirectUri("https://meta.ai.attacker.example/cb")).toBeNull();
+    expect(classifyRedirectUri("https://notmeta.ai/cb")).toBeNull();
+    expect(classifyRedirectUri("https://heyflowy.vercel.app/cb")).toBeNull();
+    expect(classifyRedirectUri("https://someone.lovable.app/cb")).toBeNull();
     // Refused registrations log only the host of each refused redirect, never its path or query.
     expect(refusedRedirectHosts(["https://claude.ai/api/mcp/auth_callback", "https://new-app.example/cb?code=x", "junk"])).toEqual(["new-app.example", "invalid"]);
     expect(checkClientRegistration({ clientMetadata: { redirect_uris: [CLAUDE_REDIRECT] } })).toBeUndefined();

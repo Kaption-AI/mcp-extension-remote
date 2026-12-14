@@ -52,6 +52,39 @@ export const KNOWN_CLIENT_DOMAINS = [
   "antigravity.google.com",
   // VS Code's web redirect (vscode.dev/redirect)
   "vscode.dev",
+  // mcp.CLOUD_RELAY.16 additions 2026-12-14 (owner request, Rumo 2776): apps people tried to connect Oct-Dec 2026 and
+  // were held at the "Kaption doesn't know this app" screen (audit:another-app:* and client registrations in OAUTH_KV).
+  // Meta's Muse agent (agent.meta.ai/oauth/callback)
+  "meta.ai",
+  // Superhuman's AI (docs.superhuman.com)
+  "superhuman.com",
+  // Zapia (WhatsApp assistant by Brainlogic: production.gateway.api.brainlogic.ai)
+  "brainlogic.ai",
+  // Okou, Viktor, Sentience, MCP.so's client
+  "okou.ai",
+  "viktor.com",
+  "sentience.com",
+  "mcp.so",
+  // Widely used web MCP clients, admitted ahead of the first attempt; each vendor's own app domain (user-published
+  // sites live on other domains: lovable.app, replit.app, hf.space, vercel.app, which stay refused).
+  "poke.com",
+  "zapier.com",
+  "make.com",
+  "dust.tt",
+  "langdock.com",
+  "typingmind.com",
+  "genspark.ai",
+  "lovable.dev",
+  "replit.com",
+  "gumloop.com",
+  "windsurf.com",
+  "codeium.com",
+  "huggingface.co",
+  "you.com",
+  "poe.com",
+  "dify.ai",
+  "coze.com",
+  "abacus.ai",
 ] as const;
 
 /**
@@ -62,6 +95,8 @@ export const KNOWN_CLIENT_HOSTS = [
   "oauth-redirect.googleusercontent.com",
   "oauth-redirect-sandbox.googleusercontent.com",
   "oauth-redirect-test.googleusercontent.com",
+  // Microsoft Copilot Studio / Power Platform connectors (2026-12-14); other azure-apim.net hosts are customers' own.
+  "global.consent.azure-apim.net",
 ] as const;
 
 /** Private-use URI schemes of desktop AI apps (the code reaches only an app installed on the person's computer). */
