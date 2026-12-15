@@ -163,7 +163,7 @@
     // mcp.CLOUD_RELAY.21 (monorepo kext/features/mcp/mcp.feature.yaml) — "on": a read-only call one device answers
     // "still loading" (history_loading) is asked once of the account's next signed-in device; its real answer wins,
     // else the first answer. Writes never. "off" (default): only the newest device answers, as before.
-    "MCP_LOADING_FALLBACK": "off",
+    "MCP_LOADING_FALLBACK": "on",
     // mcp-connect-flow.FLAG.3 — "on": the v2 sign-in screens for everyone. "off": only for browsers that came through
     // Kaption's MCP_CONNECT_FLOW_V2 (the owner's numbers), as today for everyone else.
     "MCP_CONNECT_SIGNIN_V2": "off",
