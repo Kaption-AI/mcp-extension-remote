@@ -63,6 +63,11 @@ interface PendingRequest {
    * (each answered not-found), so the item is looked for on every other signed-in bridge of the account once.
    */
   ownerSearch?: { tried: WebSocket[]; method: string; params: Record<string, unknown>; extra: RelayCallExtra };
+  /**
+   * mcp.CLOUD_RELAY.21 — a read its first device answered with the loading result, now sent to one other device:
+   * that device's real answer wins, anything else returns this first answer.
+   */
+  loadingRetry?: { original: unknown };
 }
 
 /** mcp-bridge-resume.RELAY_HOLD.1-6 — the room's memory of its bridge, kept in storage across hibernation. */
@@ -97,6 +102,16 @@ const SEEN_WRITE_MS = 10_000;
 /** mcp-bridge-resume.RELAY_FALLBACK.3 — the relay variable MCP_BRIDGE_FALLBACK is "on". */
 export function bridgeFallbackOn(env: Pick<Env, "MCP_BRIDGE_FALLBACK">): boolean {
   return String(env.MCP_BRIDGE_FALLBACK ?? "").trim().toLowerCase() === "on";
+}
+
+/** mcp.CLOUD_RELAY.21 — the relay variable MCP_LOADING_FALLBACK is "on" (unset or anything else: off). */
+export function loadingFallbackOn(env: Pick<Env, "MCP_LOADING_FALLBACK">): boolean {
+  return String(env.MCP_LOADING_FALLBACK ?? "").trim().toLowerCase() === "on";
+}
+
+/** mcp.CLOUD_RELAY.21 — the extension's "still loading, try again" answer to a read (dbr3.WARM.25's history_loading). */
+export function isLoadingAnswer(result: unknown): boolean {
+  return !!result && typeof result === "object" && (result as { status?: unknown }).status === "history_loading";
 }
 
 /**
@@ -614,6 +629,30 @@ export class RelayRoom extends DurableObject<Env> {
     return true;
   }
 
+  /**
+   * mcp.CLOUD_RELAY.21 — a read-only call its device answered "still loading": sent once to the account's next
+   * signed-in device (never the one that answered loading). True when it was sent on; false lets the answer stand.
+   */
+  private retryLoadingElsewhere(id: number | string, pending: PendingRequest, result: unknown): boolean {
+    if (!loadingFallbackOn(this.env) || !pending.retry || pending.loadingRetry || !isLoadingAnswer(result)) return false;
+    if (!pending.ws || !pending.method) return false;
+    const next = this.nextUntriedSocket([pending.ws]);
+    if (!next) return false;
+    pending.loadingRetry = { original: result };
+    pending.ownerSearch?.tried.push(next);
+    pending.ws = next;
+    pending.sentAt = Date.now();
+    try {
+      this.sendCall(next, id, pending.method, pending.params ?? {}, pending.extra ?? {}, null);
+    } catch {
+      return false;
+    }
+    console.log(
+      `[RelayRoom] loading-fallback outcome=asked-next account=${this.accountRef ? sanitizeAccountRefForLog(this.accountRef) : "-"}`,
+    );
+    return true;
+  }
+
   /** mcp-bridge-resume.RELAY_FALLBACK.4 — a signed-in socket not in `tried`: heard from lately first, then newest sign-in. */
   private nextUntriedSocket(tried: WebSocket[]): WebSocket | null {
     let sockets: WebSocket[] = [];
@@ -795,6 +834,12 @@ export class RelayRoom extends DurableObject<Env> {
       // mcp-bridge-resume.RELAY_HOLD.3 — already waiting for a bridge: its own timer decides.
       if (pending.orphanedAt !== undefined) continue;
       if (pending.ws && pending.ws !== ws) continue;
+      // mcp.CLOUD_RELAY.21 — the second device asked about a loading answer left: the first answer stands.
+      if (pending.loadingRetry) {
+        this.settlePending(id, pending);
+        pending.resolve(pending.loadingRetry.original);
+        continue;
+      }
       // mcp-bridge-resume.RELAY_HOLD.3 — a read cut off by the drop waits (once) for the next bridge; a write never.
       if (resumeOn && pending.retry && !pending.retried) {
         pending.ws = null;
@@ -911,6 +956,14 @@ export class RelayRoom extends DurableObject<Env> {
       const pending = this.pendingRequests.get(obj.id as string | number);
       // mcp-bridge-resume.RELAY_FALLBACK.4 — "no such item" from one computer: ask the account's other bridges.
       if (pending && obj.error && this.searchItemOwner(obj.id as string | number, pending, obj.error)) return;
+      // mcp.CLOUD_RELAY.21 — "still loading" from one device: a read asks the account's next device once.
+      if (pending && !obj.error && this.retryLoadingElsewhere(obj.id as string | number, pending, obj.result)) return;
+      // mcp.CLOUD_RELAY.21 — the second device could not answer either (loading too, or an error): the first answer.
+      if (pending?.loadingRetry && (obj.error || isLoadingAnswer(obj.result))) {
+        this.settlePending(obj.id as string | number, pending);
+        pending.resolve(pending.loadingRetry.original);
+        return;
+      }
       if (pending) {
         clearTimeout(pending.timeout);
         if (pending.watch) clearInterval(pending.watch);
