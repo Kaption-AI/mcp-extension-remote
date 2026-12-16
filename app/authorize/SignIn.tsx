@@ -21,7 +21,7 @@ import {
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
 import { pasteHintKey } from "@/src/connect-flow-v2";
-import ConsentPermissions, { consentBody, type ConsentChoice, type ConsentListOption, type ConsentVariant } from "./ConsentPermissions";
+import ConsentPermissions, { consentBody, startingMasking, type ConsentChoice, type ConsentListOption, type ConsentVariant } from "./ConsentPermissions";
 
 /** mcp-connection-permissions.RELAY.2-3, RELAY.8 — the consent page's permissions for a known account. */
 export interface ConsentProps {
@@ -30,6 +30,8 @@ export interface ConsentProps {
   trialDays: number | null;
   trialEnds: string | null;
   trialUsed: boolean;
+  /** mcp-connection-permissions.V2.4-1 — MCP_PERMISSIONS_V2 on for the account: masking starts off. */
+  permissionsV2?: boolean;
 }
 
 export default function SignIn({
@@ -63,8 +65,11 @@ export default function SignIn({
   const [loading, setLoading] = useState(false);
   // mcp.ANOTHER_APP.5 — "I know and trust this site", shared by the code and the phone forms.
   const [trusted, setTrusted] = useState(false);
-  // mcp-connection-permissions.RULE.6 — Business starts at the recommended choice even when the row stays collapsed.
-  const [choice, setChoice] = useState<ConsentChoice>(() => (consent ? consentBody(consent.variant, "organize", true, false, [], []) : {}));
+  // mcp-connection-permissions.RULE.6 — Business starts at the recommended choice even when the row stays collapsed;
+  // V2.4-1 — with v2, masking starts off.
+  const [choice, setChoice] = useState<ConsentChoice>(() =>
+    consent ? consentBody(consent.variant, "organize", startingMasking(consent.permissionsV2), false, [], []) : {},
+  );
   const showConsent = !!consent && useRemembered && !!rememberedFor;
   const allowLabel = showConsent && consent!.variant !== "free";
   const app = appName || t("signin.this_app");
@@ -204,6 +209,7 @@ export default function SignIn({
             trialDays={consent!.trialDays}
             trialEnds={consent!.trialEnds}
             trialUsed={consent!.trialUsed}
+            permissionsV2={consent!.permissionsV2 === true}
             onChange={setChoice}
           />
         )}

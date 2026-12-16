@@ -436,6 +436,31 @@ describe("mcp-connection-permissions.RELAY.6 the level stored with a connection"
     expect((await list())[1].permissions).toBeNull();
   });
 
+  it("mcp-connection-permissions.V2.4-2 — PUT without masking stores it on with v2 off (unchanged) and off when the extension reports permissions_v2", async () => {
+    const relay = createRelay();
+    const account = (await deriveAccountRef(PHONE, PHONE_REF_SECRET))!;
+    const claude = await register(relay, "Claude");
+    await connect(relay, { clientId: claude, userId: account, lifetime: "inactive-90d" });
+    const headers = { Authorization: `Bearer ${await kaptionJwt(PHONE)}`, "Content-Type": "application/json" };
+    const list = async () => ((await (await relay.call("/ext/connections", { headers })).json()) as { connections: Array<ConnectionView & { permissions: unknown }> }).connections;
+    const claudeId = (await list())[0].id;
+    const setFeatures = (features: unknown) => {
+      (relay.env as any).RELAY_ROOM = { idFromName: (n: string) => n, get: () => ({ manageFeatures: async () => features }) };
+    };
+
+    setFeatures({ connection_permissions: true });
+    await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "read" }) });
+    expect((await list())[0].permissions).toEqual({ level: "read", masking: true });
+
+    setFeatures({ connection_permissions: true, permissions_v2: true });
+    const put = await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "read" }) });
+    expect(((await put.json()) as { permissions: unknown }).permissions).toEqual({ level: "read", masking: false });
+    expect((await list())[0].permissions).toEqual({ level: "read", masking: false });
+    // An explicit masking is kept as sent.
+    await relay.call(`/ext/connections/${claudeId}/permissions`, { method: "PUT", headers, body: JSON.stringify({ level: "full", masking: true }) });
+    expect((await list())[0].permissions).toEqual({ level: "full", masking: true });
+  });
+
   it("mcp-connection-permissions.RELAY.6 — never another account's connection, and only with the extension's Kaption session", async () => {
     const relay = createRelay();
     const someoneElse = (await deriveAccountRef(OTHER_PHONE, PHONE_REF_SECRET))!;

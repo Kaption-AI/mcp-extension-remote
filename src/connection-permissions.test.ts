@@ -24,6 +24,9 @@ vi.mock("./phone-alias", () => ({
 import tools from "./connection-permissions-tools.json";
 import {
   DEFAULT_PERMISSIONS,
+  DEFAULT_PERMISSIONS_V2,
+  defaultPermissions,
+  parseOverride,
   PERMISSION_REFUSAL_CODE,
   connectionStamp,
   consentMetadata,
@@ -37,12 +40,12 @@ import {
   toolClass,
   toolCount,
 } from "./connection-permissions";
-import { consentLists, consentMetadataFor, consentPlanOf, consentVariant, permissionsOnFor, trialDaysLeft } from "./consent-permissions";
+import { consentLists, consentMetadataFor, consentPlanOf, consentVariant, permissionFeaturesFor, permissionsOnFor, trialDaysLeft } from "./consent-permissions";
 import { RelayRoom } from "./relay-room";
 import { readManageFeatures } from "./manage-kaption";
 import { CLOUD_TOOLS, routeToolCall } from "./tools";
 import SignIn from "../app/authorize/SignIn";
-import { consentBody } from "../app/authorize/ConsentPermissions";
+import ConsentPermissions, { consentBody, startingMasking } from "../app/authorize/ConsentPermissions";
 
 function fakeKv(seed: Record<string, unknown> = {}) {
   const store = new Map<string, string>(Object.entries(seed).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -252,5 +255,98 @@ describe("mcp-connection-permissions.RELAY.2-3, RELAY.8 the consent page", () =>
     const html = page(null);
     expect(html).not.toContain("consent-permissions");
     expect(page({ variant: "business", lists, trialDays: null, trialEnds: null, trialUsed: false }, null)).not.toContain("consent-permissions");
+  });
+});
+
+describe("mcp-connection-permissions.V2.4 masking off by default (MCP_PERMISSIONS_V2)", () => {
+  const roomWith = (features: unknown) => ({ get: () => ({ manageFeatures: async () => features }), idFromName: (n: string) => n });
+  const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ tier: "business" }), { status: 200 }));
+  const env = (features: unknown) => ({ RELAY_ROOM: roomWith(features), OAUTH_KV: fakeKv(), INTERNAL_API_BASE_URL: "https://api.test", INTERNAL_API_KEY: "k" }) as any;
+  const lists = [{ id: "7", name: "Clientes VIP" }];
+  const page = (consent: unknown) =>
+    renderToStaticMarkup(createElement(SignIn, { oauthReqInfo: "signed", rememberedFor: "+55 •• •••••-0142", appName: "Claude", destination: "claude.ai", consent } as any));
+
+  it("mcp-connection-permissions.V2.4 — the starting choice: masking on with v2 off (unchanged), off with v2 on", () => {
+    expect(DEFAULT_PERMISSIONS).toEqual({ level: "organize", masking: true });
+    expect(DEFAULT_PERMISSIONS_V2).toEqual({ level: "organize", masking: false });
+    expect(defaultPermissions()).toBe(DEFAULT_PERMISSIONS);
+    expect(defaultPermissions(false)).toBe(DEFAULT_PERMISSIONS);
+    expect(defaultPermissions(true)).toBe(DEFAULT_PERMISSIONS_V2);
+  });
+
+  it("mcp-connection-permissions.V2.4-2 — a missing masking reads as off with v2, as on without; an explicit one is kept either way", () => {
+    expect(parsePermissions({ level: "organize" })).toEqual({ level: "organize", masking: true });
+    expect(parsePermissions({ level: "organize" }, false)).toEqual({ level: "organize", masking: true });
+    expect(parsePermissions({ level: "organize" }, true)).toEqual({ level: "organize", masking: false });
+    expect(parsePermissions({ level: "read", masking: "yes" }, true)).toEqual({ level: "read", masking: false });
+    expect(parsePermissions({ level: "read", masking: "yes" }, false)).toEqual({ level: "read", masking: true });
+    expect(parsePermissions({ level: "read", masking: true }, true)).toEqual({ level: "read", masking: true });
+    expect(parsePermissions({ level: "read", masking: false }, false)).toEqual({ level: "read", masking: false });
+    expect(parsePermissions({ level: "admin" }, true)).toBeNull();
+    expect(parseOverride({ level: "full" }, true)).toEqual({ level: "full", masking: false });
+    expect(parseOverride({ cleared: true }, true)).toEqual({ cleared: true });
+  });
+
+  it("mcp-connection-permissions.V2.4-2 — consentMetadata stores masking off for a choice posted without it, only with v2", () => {
+    const body = { permissions: { level: "read" } };
+    expect(consentMetadata(true, body)).toEqual({ permissions: { level: "read", masking: true } });
+    expect(consentMetadata(true, body, true)).toEqual({ permissions: { level: "read", masking: false } });
+    expect(consentMetadata(true, { permissions: { level: "read", masking: true } }, true)).toEqual({ permissions: { level: "read", masking: true } });
+    expect(consentMetadata(false, { hideLists: ["7"] }, true)).toEqual({ hideLists: ["7"] });
+    expect(consentMetadata(null, body, true)).toEqual({});
+  });
+
+  it("mcp-connection-permissions.V2.4-2 — stampOf and connectionStamp read a stored choice without masking as off only with v2", async () => {
+    const meta = { permissions: { level: "organize" } };
+    expect(stampOf("g1", meta, null)).toEqual({ id: "g1", level: "organize", masking: true });
+    expect(stampOf("g1", meta, null, true)).toEqual({ id: "g1", level: "organize", masking: false });
+    expect(stampOf("g1", { permissions: { level: "read", masking: true } }, null, true)).toEqual({ id: "g1", level: "read", masking: true });
+    const kv = fakeKv({ "grant:acct_test:g1": { metadata: meta } });
+    expect(await connectionStamp(kv as any, "acct_test", "g1")).toEqual({ id: "g1", level: "organize", masking: true });
+    expect(await connectionStamp(kv as any, "acct_test", "g1", true)).toEqual({ id: "g1", level: "organize", masking: false });
+    await setOverride(kv as any, "acct_test", "g1", { level: "full", masking: true });
+    expect(await connectionStamp(kv as any, "acct_test", "g1", true)).toEqual({ id: "g1", level: "full", masking: true });
+  });
+
+  it("mcp-connection-permissions.V2.4 — v2 is the extension's features.permissions_v2, and only counts with connection_permissions on", async () => {
+    expect(await permissionFeaturesFor(env(null), "acct_test")).toEqual({ on: false, v2: false });
+    expect(await permissionFeaturesFor(env({ permissions_v2: true }), "acct_test")).toEqual({ on: false, v2: false });
+    expect(await permissionFeaturesFor(env({ connection_permissions: true }), "acct_test")).toEqual({ on: true, v2: false });
+    expect(await permissionFeaturesFor(env({ connection_permissions: true, permissions_v2: false }), "acct_test")).toEqual({ on: true, v2: false });
+    expect(await permissionFeaturesFor(env({ connection_permissions: true, permissions_v2: true }), "acct_test")).toEqual({ on: true, v2: true });
+    expect(await permissionsOnFor(env({ connection_permissions: true, permissions_v2: true }), "acct_test")).toBe(true);
+    expect(readManageFeatures({ connection_permissions: true, permissions_v2: true, other: 1 })).toEqual({ connection_permissions: true, permissions_v2: true });
+    expect(readManageFeatures({ permissions_v2: "yes" })).toEqual({});
+  });
+
+  it("mcp-connection-permissions.V2.4-2 — consentMetadataFor stores masking off for a choice without it only when the extension reports v2", async () => {
+    const body = { permissions: { level: "read" } };
+    expect(await consentMetadataFor(env({ connection_permissions: true }), "15555550123", "acct_test", body, fetchImpl as any)).toEqual({ permissions: { level: "read", masking: true } });
+    expect(await consentMetadataFor(env({ connection_permissions: true, permissions_v2: true }), "15555550123", "acct_test", body, fetchImpl as any)).toEqual({ permissions: { level: "read", masking: false } });
+    expect(await consentMetadataFor(env({ permissions_v2: true }), "15555550123", "acct_test", body, fetchImpl as any)).toEqual({});
+  });
+
+  it("mcp-connection-permissions.V2.4-1 — the consent page starts with masking off with v2: the collapsed summary has no IDs hidden", () => {
+    expect(startingMasking()).toBe(true);
+    expect(startingMasking(false)).toBe(true);
+    expect(startingMasking(true)).toBe(false);
+    const off = page({ variant: "business", lists, trialDays: null, trialEnds: null, trialUsed: false });
+    expect(off).toContain("Read + organize · IDs hidden");
+    const on = page({ variant: "business", lists, trialDays: null, trialEnds: null, trialUsed: false, permissionsV2: true });
+    expect(on).toContain('data-testid="consent-permissions-collapsed"');
+    expect(on).toContain(">Read + organize<");
+    expect(on).not.toContain("IDs hidden");
+    expect(page({ variant: "trial", lists, trialDays: 5, trialEnds: "16 Dec", trialUsed: false, permissionsV2: true })).not.toContain("IDs hidden");
+  });
+
+  it("mcp-connection-permissions.V2.4-1 — the collapsed row's starting body sends masking off with v2 (on without)", () => {
+    expect(consentBody("business", "organize", startingMasking(true), false, [], [])).toEqual({ permissions: { level: "organize", masking: false } });
+    expect(consentBody("business", "organize", startingMasking(false), false, [], [])).toEqual({ permissions: { level: "organize", masking: true } });
+    // The component itself: rendered with v2 its masking switch starts unchecked (opened state is client-only, so the
+    // collapsed summary is the server-rendered proof); without v2 the summary keeps IDs hidden.
+    const html = (v2: boolean) =>
+      renderToStaticMarkup(createElement(ConsentPermissions, { variant: "business", lists, trialDays: null, trialUsed: false, permissionsV2: v2, onChange: () => undefined }));
+    expect(html(true)).not.toContain("IDs hidden");
+    expect(html(false)).toContain("IDs hidden");
   });
 });

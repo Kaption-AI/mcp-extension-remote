@@ -12,16 +12,19 @@ import SetupSignIn from "./SetupSignIn";
 import { setupScreenFor } from "@/src/setup-signin";
 import { normalizeSetupRef } from "@/src/setup-id";
 import { deriveAccountRef } from "@/src/otp";
-import { consentLists, consentPlan, consentVariant, permissionsOnFor, trialDaysLeft } from "@/src/consent-permissions";
+import { consentLists, consentPlan, consentVariant, permissionFeaturesFor, trialDaysLeft } from "@/src/consent-permissions";
 import type { ConsentProps } from "./SignIn";
 
 /**
  * mcp-connection-permissions.RELAY.2-3, RELAY.8 — the consent page's permissions for a known account (a remembered
  * Kaption code): only while its extension has the feature on and its plan is known. Null otherwise (today's page).
+ * mcp-connection-permissions.V2.4-1 — permissionsV2 only when its extension also reported features.permissions_v2.
  */
 async function consentFor(env: Env, phone: string, lang: string): Promise<ConsentProps | null> {
   const accountRef = await deriveAccountRef(phone, env.PHONE_REF_SECRET);
-  if (!accountRef || !(await permissionsOnFor(env, accountRef))) return null;
+  if (!accountRef) return null;
+  const features = await permissionFeaturesFor(env, accountRef);
+  if (!features.on) return null;
   const plan = await consentPlan(env, phone);
   const variant = consentVariant(plan);
   if (variant === "unknown") return null;
@@ -34,7 +37,7 @@ async function consentFor(env: Env, phone: string, lang: string): Promise<Consen
       trialEnds = null;
     }
   }
-  return { variant, lists, trialDays: trialDaysLeft(plan), trialEnds, trialUsed: plan.trialUsed };
+  return { variant, lists, trialDays: trialDaysLeft(plan), trialEnds, trialUsed: plan.trialUsed, ...(features.v2 ? { permissionsV2: true } : {}) };
 }
 
 /**

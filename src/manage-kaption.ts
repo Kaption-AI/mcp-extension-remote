@@ -45,6 +45,9 @@ export interface ManageFeatures {
   /** mcp-connection-permissions.FLAG.1, RELAY.5 — MCP_CONNECTION_PERMISSIONS on for this account (the consent page's
    * permissions and the relay's double-check; no tool of its own). */
   connection_permissions?: boolean;
+  /** mcp-connection-permissions.V2.4 — MCP_PERMISSIONS_V2 on for this account (masking off by default on the consent
+   * page, a missing masking reads as off; no tool of its own). Only counts with connection_permissions on. */
+  permissions_v2?: boolean;
 }
 
 /** mcp-manage-kaption.LIST.2 — which `features` key shows each tool. */
@@ -77,7 +80,7 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
 
 export const MANAGE_KAPTION_TOOLS: readonly string[] = Object.freeze(Object.keys(MANAGE_TOOL_FEATURE));
 
-const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits', 'connection_permissions'];
+const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits', 'connection_permissions', 'permissions_v2'];
 
 /** Only booleans are kept; anything else (missing, "yes", 1) is unknown, which counts as no. */
 export function readManageFeatures(features: unknown): ManageFeatures {
