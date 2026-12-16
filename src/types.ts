@@ -96,6 +96,10 @@ export interface Env {
   MCP_QUERY_INCREMENTAL?: string;
   /** mcp-usage-ledger.TOTALS.1 — global totals objects (default 16; "1" = the old single "global"). */
   USAGE_TOTALS_SHARDS?: string;
+  /** Dev/local-test only (NEVER set in prod): allows overriding the account's plan tier for group-admin simulation. */
+  ALLOW_TEST_PLAN_OVERRIDE?: string;
+  /** Dev/local-test only (honored only when ALLOW_TEST_PLAN_OVERRIDE === "true"): forced plan tier for group-admin checks. */
+  GROUP_ADMIN_TEST_PLAN_OVERRIDE?: string;
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
   INTERNAL_API_BASE_URL: string;

@@ -399,7 +399,7 @@ describe("mcp-manage-kaption.LIST.2 an MCP session lists the manage tools from i
     expect(room.watchers).toEqual(["ab".repeat(32)]);
     expect(await s.manage()).toEqual(["get_kaption_settings", "update_kaption_settings", "reconnect_kaption_connection", "kaption_help", "report_bug"]);
 
-    room.features = { manage_kaption: true, business_agent: true, plans: true, scheduled_status: true, channels_communities: true, export_chat: true, kaption_links: true };
+    room.features = { manage_kaption: true, business_agent: true, plans: true, scheduled_status: true, channels_communities: true, group_admin: true, export_chat: true, kaption_links: true };
     await s.agent.refreshManageVisibility();
     await flush();
     expect(await s.manage()).toEqual(MANAGE_KAPTION_TOOLS);

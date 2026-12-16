@@ -49,6 +49,14 @@ import {
   judgedRange,
 } from "./ledger-windows";
 import { creditsOf, reservationCredits } from "./credits";
+import {
+  GroupAdminStore,
+  isBusinessPlanTier,
+  type GroupAdminBreakerInfo,
+  type GroupAdminCheckResult,
+  type GroupAdminRiskLevel,
+  type GroupAdminStateSnapshot,
+} from "./group-admin";
 
 export const HOURLY_RETENTION_DAYS = 45;
 export const DAILY_RETENTION_DAYS = 400;
@@ -565,6 +573,7 @@ async function ensureDailyAlarm(state: DoState, now: number): Promise<void> {
 export class UsageLedger extends DurableObject<Env> {
   private store: LedgerStore;
   private meter: MeterStore;
+  private groupAdmin: GroupAdminStore;
   private state: DoState;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -572,6 +581,7 @@ export class UsageLedger extends DurableObject<Env> {
     this.state = ctx as unknown as DoState;
     this.store = new LedgerStore(this.state.storage.sql);
     this.meter = new MeterStore(this.state.storage.sql, () => this.store.kallyCounts());
+    this.groupAdmin = new GroupAdminStore(this.state.storage.sql);
   }
 
   /**
@@ -851,9 +861,98 @@ export class UsageLedger extends DurableObject<Env> {
     return this.store.hours(from, to);
   }
 
+  /**
+   * mcp-group-admin.BUSINESS.1-2 — resolves Business eligibility for this account.
+   * Unreachable rest-api / missing plan fails closed (false). Dev-only test override is strictly
+   * gated behind env.ALLOW_TEST_PLAN_OVERRIDE === "true" (never set in production).
+   */
+  private async resolveGroupAdminBusiness(
+    phone: string,
+    planOverride: string | null | undefined,
+    now: number,
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<boolean> {
+    if (this.env.ALLOW_TEST_PLAN_OVERRIDE === "true") {
+      const forced = (typeof planOverride === "string" && planOverride.trim())
+        ? planOverride
+        : (typeof this.env.GROUP_ADMIN_TEST_PLAN_OVERRIDE === "string" && this.env.GROUP_ADMIN_TEST_PLAN_OVERRIDE.trim())
+          ? this.env.GROUP_ADMIN_TEST_PLAN_OVERRIDE
+          : null;
+      if (forced) return isBusinessPlanTier(forced);
+    }
+    if (!phone) return false;
+    const plan = await this.planFor(phone, now, fetchImpl).catch(() => null);
+    return isBusinessPlanTier(plan);
+  }
+
+  /** mcp-group-admin.BUSINESS.1-2, LIMITS.1-6 — server-side gate before a group/community admin action. */
+  async groupAdminCheck(
+    input: {
+      phone: string;
+      tool: string;
+      action: string;
+      targetHash?: string;
+      count?: number;
+      isDryRun?: boolean;
+      configOverride?: unknown;
+      planOverride?: string | null;
+    },
+    now = Date.now(),
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<GroupAdminCheckResult> {
+    const isBusiness = await this.resolveGroupAdminBusiness(input.phone, input.planOverride, now, fetchImpl);
+    return this.groupAdmin.check({
+      tool: input.tool,
+      action: input.action,
+      targetHash: input.targetHash,
+      count: input.count,
+      now,
+      isBusiness,
+      isDryRun: input.isDryRun,
+      configOverride: input.configOverride,
+    });
+  }
+
+  /** mcp-group-admin.LIMITS.2 — idempotent event recording after a completed group/community admin mutation. */
+  async groupAdminRecord(
+    input: { eventId: string; tool: string; action: string; targetHash?: string; count?: number },
+    now = Date.now(),
+  ): Promise<{ recorded: boolean; duplicate: boolean }> {
+    const result = this.state.storage.transactionSync(() => this.groupAdmin.record({ ...input, now }));
+    this.state.waitUntil(ensureDailyAlarm(this.state, now).catch(() => undefined));
+    return result;
+  }
+
+  /** mcp-group-admin.LIMITS.6 — trips the account-wide 24-hour circuit breaker after a WhatsApp rate error. */
+  async groupAdminTrip(
+    input: { reason?: string; durationMs?: number } = {},
+    now = Date.now(),
+  ): Promise<GroupAdminBreakerInfo> {
+    return this.state.storage.transactionSync(() => this.groupAdmin.tripBreaker({ ...input, now }));
+  }
+
+  /** mcp-group-admin.LIMITS.1, UI.1-3 — reads current risk level, limits, breaker state, and Business eligibility. */
+  async groupAdminState(
+    input: { phone?: string; configOverride?: unknown; planOverride?: string | null } = {},
+    now = Date.now(),
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<GroupAdminStateSnapshot & { isBusiness: boolean }> {
+    const isBusiness = await this.resolveGroupAdminBusiness(input.phone ?? "", input.planOverride, now, fetchImpl);
+    return { ...this.groupAdmin.getState(now, input.configOverride), isBusiness };
+  }
+
+  /** mcp-group-admin.LIMITS.1, UI.2 — persists validated and hard-ceiling-clamped group-admin settings. */
+  async groupAdminSaveSettings(
+    input: { level: GroupAdminRiskLevel; custom?: unknown; acceptedRisk?: boolean; configOverride?: unknown },
+    now = Date.now(),
+  ): Promise<GroupAdminStateSnapshot> {
+    return this.state.storage.transactionSync(() => this.groupAdmin.saveSettings({ ...input, now }));
+  }
+
   async alarm(): Promise<void> {
     const now = Date.now();
     this.store.prune(now);
+    this.groupAdmin.prune(now);
     this.state.storage.transactionSync(() => {
       const stale = this.meter.sweep(now);
       if (stale.length) this.store.add(stale, now);

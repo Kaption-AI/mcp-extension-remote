@@ -15,7 +15,7 @@ export type CreditClass = "free" | "read" | "change" | "send" | "summary" | "exp
 /** mcp-usage-pricing.CREDIT.1 — the credits of each class (read_transcribed 2 is the device's only). */
 export const CREDIT_COST: Readonly<Record<CreditClass, number>> = { free: 0, read: 1, change: 1, send: 2, summary: 3, export: 5 };
 
-const READ_ACTIONS = new Set(["list", "get", "search", "read", "scheduled", "digest"]);
+const READ_ACTIONS = new Set(["list", "get", "search", "read", "scheduled", "digest", "list_join_requests", "get_invite_link"]);
 const SEND_ACTIONS: Record<string, ReadonlySet<string>> = {
   manage_scheduled_messages: new Set(["create", "update", "send_now"]),
   manage_reminders: new Set(["create", "update"]),
