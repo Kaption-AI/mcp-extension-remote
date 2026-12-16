@@ -444,9 +444,18 @@ function extractNumber(raw: unknown, nestedKey?: string): number | undefined {
   return undefined;
 }
 
+function extractNestedNumber(raw: unknown, nestedKey: string): number | undefined {
+  if (raw && typeof raw === "object") {
+    const v = (raw as Record<string, unknown>)[nestedKey];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return undefined;
+}
+
 /**
  * mcp-group-admin.LIMITS.1 — sanitizes and clamps custom caps to [1, hardCeiling] server-side.
- * Accepts flat numbers (e.g. `{ create: 8 }`) or nested objects (e.g. `{ create: { daily: 8, minGapSec: 200 } }`).
+ * Accepts flat snake_case (`{ create: 8 }`), nested (`{ create: { daily: 8, minGapSec: 200 } }`),
+ * or kext Settings UI camelCase (`{ createPerDay: 8, createMinGapSec: 200, addMembersPerDay: 40, ... }`).
  */
 export function sanitizeCustomCaps(raw: unknown, config: GroupAdminLimitsConfig): GroupAdminCustomCaps | null {
   if (!raw || typeof raw !== "object") return null;
@@ -456,37 +465,62 @@ export function sanitizeCustomCaps(raw: unknown, config: GroupAdminLimitsConfig)
     val === undefined ? undefined : Math.min(max, Math.max(1, Math.floor(val)));
 
   const out: GroupAdminCustomCaps = {};
-  const create = clampDaily(extractNumber(r.create, "daily"), c.create.daily);
+  const create = clampDaily(extractNumber(r.create, "daily") ?? extractNumber(r.createPerDay), c.create.daily);
   if (create !== undefined) out.create = create;
 
-  const createGapRaw = extractNumber(r.createMinGapSec) ?? extractNumber(r.create, "minGapSec");
+  const createGapRaw = extractNumber(r.createMinGapSec) ?? extractNestedNumber(r.create, "minGapSec");
   if (createGapRaw !== undefined) out.createMinGapSec = Math.max(c.create.minGapSec, Math.floor(createGapRaw));
 
-  const addMembers = clampDaily(extractNumber(r.add_members, "daily"), c.add_members.daily);
+  const addMembers = clampDaily(extractNumber(r.add_members, "daily") ?? extractNumber(r.addMembersPerDay), c.add_members.daily);
   if (addMembers !== undefined) out.add_members = addMembers;
 
-  const addMinRaw = extractNumber(r.addMembersMinSpacingSec) ?? extractNumber(r.add_members, "minSpacingSec");
+  const addMinRaw =
+    extractNumber(r.addMembersMinSpacingSec) ??
+    extractNumber(r.addMemberSpacingMinSec) ??
+    extractNestedNumber(r.add_members, "minSpacingSec");
   if (addMinRaw !== undefined) out.addMembersMinSpacingSec = Math.max(c.add_members.minSpacingSec, Math.floor(addMinRaw));
 
-  const addMaxRaw = extractNumber(r.addMembersMaxSpacingSec) ?? extractNumber(r.add_members, "maxSpacingSec");
+  const addMaxRaw =
+    extractNumber(r.addMembersMaxSpacingSec) ??
+    extractNumber(r.addMemberSpacingMaxSec) ??
+    extractNestedNumber(r.add_members, "maxSpacingSec");
   if (addMaxRaw !== undefined) {
     const floor = out.addMembersMinSpacingSec ?? c.add_members.minSpacingSec;
     out.addMembersMaxSpacingSec = Math.max(floor, Math.floor(addMaxRaw));
   }
 
-  const removeMembers = clampDaily(extractNumber(r.remove_members, "daily"), c.remove_members.daily);
+  const removeMembers = clampDaily(
+    extractNumber(r.remove_members, "daily") ?? extractNumber(r.removeMembersPerDay),
+    c.remove_members.daily,
+  );
   if (removeMembers !== undefined) out.remove_members = removeMembers;
 
-  const promoteDemote = clampDaily(extractNumber(r.promote_demote, "daily"), c.promote_demote.daily);
+  const promoteDemote = clampDaily(
+    extractNumber(r.promote_demote, "daily") ?? extractNumber(r.promoteDemotePerDay),
+    c.promote_demote.daily,
+  );
   if (promoteDemote !== undefined) out.promote_demote = promoteDemote;
 
-  const approveJoin = clampDaily(extractNumber(r.approve_join_requests, "daily"), c.approve_join_requests.daily);
+  const approveJoin = clampDaily(
+    extractNumber(r.approve_join_requests, "daily") ?? extractNumber(r.approveJoinRequestsPerDay),
+    c.approve_join_requests.daily,
+  );
   if (approveJoin !== undefined) out.approve_join_requests = approveJoin;
 
-  const metaSettings = clampDaily(extractNumber(r.meta_settings, "dailyPerGroup") ?? extractNumber(r.meta_settings, "daily"), c.meta_settings.dailyPerGroup);
+  const metaSettings = clampDaily(
+    extractNumber(r.meta_settings, "dailyPerGroup") ??
+      extractNestedNumber(r.meta_settings, "daily") ??
+      extractNumber(r.metaSettingsPerGroupPerDay),
+    c.meta_settings.dailyPerGroup,
+  );
   if (metaSettings !== undefined) out.meta_settings = metaSettings;
 
-  const resetInvite = clampDaily(extractNumber(r.reset_invite_link, "dailyPerGroup") ?? extractNumber(r.reset_invite_link, "daily"), c.reset_invite_link.dailyPerGroup);
+  const resetInvite = clampDaily(
+    extractNumber(r.reset_invite_link, "dailyPerGroup") ??
+      extractNestedNumber(r.reset_invite_link, "daily") ??
+      extractNumber(r.resetInviteLinkPerGroupPerDay),
+    c.reset_invite_link.dailyPerGroup,
+  );
   if (resetInvite !== undefined) out.reset_invite_link = resetInvite;
 
   return Object.keys(out).length > 0 ? out : null;
