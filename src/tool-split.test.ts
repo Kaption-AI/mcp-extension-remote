@@ -128,3 +128,19 @@ describe("tool errors say what to do (mcp.CLOUD_RELAY.21)", () => {
     expect(NO_ACCOUNT_TEXT).toMatch(/connect it again/);
   });
 });
+
+describe("download_media is labeled as having a side effect but keeps read access", () => {
+  it("is not readOnlyHint for ChatGPT/Claude (it can create a temporary download link)", async () => {
+    const { CLOUD_TOOLS } = await import("./tools");
+    const tool = CLOUD_TOOLS.find((t) => t.name === "download_media");
+    expect(tool!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+  });
+
+  it("still needs only the read scope and keeps the read-only retry", async () => {
+    const { isReadOnlyTool, scopeNeeded } = await import("./api-tools");
+    const { CLOUD_TOOLS } = await import("./tools");
+    const read = CLOUD_TOOLS.find((t) => t.annotations?.readOnlyHint === true)!.name;
+    expect(isReadOnlyTool("download_media")).toBe(true);
+    expect(scopeNeeded("download_media")).toBe(scopeNeeded(read));
+  });
+});

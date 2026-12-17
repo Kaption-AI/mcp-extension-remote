@@ -10,6 +10,7 @@ import {
   CLOUD_TOOLS,
   PLANS_TOOL_OUTPUT_SCHEMA,
   PUBLIC_TOOL_OUTPUT_SCHEMA,
+  READ_SCOPE_TOOLS,
   routeToolCall,
   type ToolDefinition,
 } from "./tools";
@@ -542,7 +543,7 @@ export class RelayMCP extends McpAgent<Env> {
             cleanArgs,
             usage.gate?.metered ?? false,
             // mcp-bridge-resume.RELAY_HOLD.3 — only a read-only tool is ever sent twice.
-            tool.annotations?.readOnlyHint === true,
+            tool.annotations?.readOnlyHint === true || READ_SCOPE_TOOLS.has(tool.name),
           );
 
           // Inline media ONLY for an explicit download_media call.

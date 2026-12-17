@@ -7,7 +7,7 @@ import { MANAGE_TOOL_FEATURE, visibleManageTools, type ManageFeatures } from "./
 import { toolForListing, replyToVisible } from "./reply-to";
 import { queryForListing, queryIncrementalVisible } from "./query-incremental";
 import { sendLimitsVisible, toolForSendLimits } from "./send-limits";
-import { CLOUD_TOOLS, zodToJsonSchema } from "./tools";
+import { CLOUD_TOOLS, READ_SCOPE_TOOLS, zodToJsonSchema } from "./tools";
 import { scopeFor, type Scope } from "./api-keys";
 
 const CLOUD_TOOL_NAMES: ReadonlySet<string> = new Set(CLOUD_TOOLS.map((t) => t.name));
@@ -19,7 +19,7 @@ export function isApiToolName(name: string): boolean {
 
 /** api-mode.SCOPES.2 — the tool's own read-only annotation. */
 export function isReadOnlyTool(name: string): boolean {
-  return CLOUD_TOOLS.find((t) => t.name === name)?.annotations?.readOnlyHint === true;
+  return CLOUD_TOOLS.find((t) => t.name === name)?.annotations?.readOnlyHint === true || READ_SCOPE_TOOLS.has(name);
 }
 
 /** api-mode.SCOPES.2 — the scope this tool needs. */
@@ -59,7 +59,7 @@ export function toolsForToken(features: ManageFeatures | null, scopes: Scope[], 
         title: t.title,
         description: t.description,
         inputSchema: zodToJsonSchema(t.inputSchema),
-        readOnly: t.annotations?.readOnlyHint === true,
+        readOnly: isReadOnlyTool(t.name),
         scope: scopeNeeded(t.name),
       };
     });

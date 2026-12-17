@@ -58,12 +58,12 @@
     },
     "download_media": {
       "annotations": {
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "openWorldHint": false,
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves media from one explicitly identified WhatsApp message without modifying the message or file.",
+        "read_only_justification": "Reads media from one explicitly identified WhatsApp message without changing it, but for large files it creates a private, temporary download link (1 hour, up to 3 downloads), so it is not marked read-only.",
         "open_world_justification": "Returns private media to the authenticated user and does not publish it or send it to another recipient.",
         "destructive_justification": "Does not delete, overwrite, or change the selected media or conversation."
       }
