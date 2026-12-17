@@ -110,6 +110,11 @@ export interface Env {
   EPHEMERAL_STATE_SECRET: string;
   BUILD_HASH: string;
   COMMIT_SHA: string;
+  /**
+   * mcp-connect-flow.SETUP_KPI.4 — GA4 Measurement Protocol API secret for the website's property (G-48T4DRM70E), set with
+   * `wrangler secret put GA4_MP_API_SECRET`. Unset: the setup funnel is only logged, nothing is sent to GA4.
+   */
+  GA4_MP_API_SECRET?: string;
   OPENAI_APPS_CHALLENGE_TOKEN?: string;
   OPENAI_REVIEW_PASSWORD_SHA256?: string;
   OPENAI_REVIEW_PHONE?: string;

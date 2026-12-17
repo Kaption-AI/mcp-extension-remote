@@ -13,10 +13,11 @@ export async function POST(request: Request): Promise<Response> {
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return jsonError("Invalid content type", { status: 400, code: "invalid_content_type" });
   }
-  const { env } = getCloudflareContext() as unknown as { env: Env };
-  let body: { setup?: unknown; oauthReqInfo?: unknown } = {};
+  const { env, ctx } = getCloudflareContext() as unknown as { env: Env; ctx?: ExecutionContext };
+  let body: { setup?: unknown; oauthReqInfo?: unknown; ref?: unknown; lang?: unknown } = {};
   try { body = await request.json(); } catch { body = {}; }
-  const answer = await startSetupSignIn(env, setupDeps(env), body);
+  // mcp-connect-flow.SETUP_KPI.4 — the GA4 event rides on waitUntil.
+  const answer = await startSetupSignIn(env, setupDeps(env), body, ctx ? (p) => ctx.waitUntil(p) : null);
   if (!answer.ok) return jsonError(answer.error, { status: answer.status, code: answer.error });
   const jar = await cookies();
   jar.set(SETUP_COOKIE, answer.cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/authorize", maxAge: ATTEMPT_TTL_SECONDS });
