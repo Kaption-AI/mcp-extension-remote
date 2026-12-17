@@ -1163,12 +1163,21 @@ const TOOL_TITLES: Record<string, string> = {
 //                     changes state visible to another WhatsApp user, syncs to
 //                     the account on WhatsApp's servers, or fetches live from
 //                     WhatsApp's backend. Reading the local Store is false.
+/**
+ * Tools that only read the user's data but are not annotated readOnlyHint because they have a small
+ * user-visible side effect (download_media creates a temporary private download link). They keep the
+ * read scope and the read-only retry, so only the label ChatGPT and Claude see changes.
+ */
+export const READ_SCOPE_TOOLS: ReadonlySet<string> = new Set(["download_media"]);
+
 const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   query: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   summarize_conversation: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   manage_labels: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   manage_notes: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-  download_media: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Not read-only for OpenAI: a large file gets a private, temporary download link (a user-visible side effect).
+  // It still counts as a read for scopes and safe retries: see READ_SCOPE_TOOLS.
+  download_media: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   manage_chat: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   manage_reminders: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   create_attachment_upload: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
