@@ -69,7 +69,6 @@
   "connect.chatgpt_step3": "在 Kaption 的頁面上點選「連線」。接著就能向 ChatGPT 詢問你的 WhatsApp。",
   "connect.chatgpt_open": "開啟 ChatGPT Plugins",
   "connect.chatgpt_help": "看不到「Add custom MCP server」？它只在網頁版的付費方案中提供。",
-  "connect.chatgpt_use_claude": "改用 Claude",
   "connect.open": "複製網址並開啟 {{app}}",
   "connect.footnote": "這組代碼僅能使用一次，10 分鐘內有效。要在其他電腦或瀏覽器上使用 {{app}}？請改為把 Kaption 顯示的代碼貼到登入頁面。",
   "signin.this_app": "此應用程式",

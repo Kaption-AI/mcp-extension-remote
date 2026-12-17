@@ -4,8 +4,8 @@
  *   CLAUDE.3             /connect?go=1&app=claude remembers the code, then replaces itself with claude.ai's Add custom
  *                        connector filled in.
  *   CHATGPT.8-13         /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
- *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and Use Claude
- *                        instead.
+ *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and a
+ *                        plain-text hint.
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
  *   SIGNIN.1-4           What the sign-in page shows in v2.

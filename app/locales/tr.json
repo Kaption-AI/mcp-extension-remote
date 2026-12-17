@@ -69,7 +69,6 @@
   "connect.chatgpt_step3": "Kaption'ın sayfasında Bağlan'a tıkla. Sonra ChatGPT'ye WhatsApp'ınla ilgili soru sor.",
   "connect.chatgpt_open": "ChatGPT Plugins bölümünü aç",
   "connect.chatgpt_help": "\"Add custom MCP server\" görünmüyor mu? Yalnızca web sürümünde ve ücretli planlarda var.",
-  "connect.chatgpt_use_claude": "Bunun yerine Claude'u kullan",
   "connect.open": "Adresi kopyala ve {{app}} uygulamasını aç",
   "connect.footnote": "Kod bir kez, 10 dakika boyunca geçerli. {{app}} uygulamasını başka bir bilgisayarda veya tarayıcıda mı kullanıyorsun? Bunun yerine Kaption'ın sana gösterdiği kodu giriş sayfasına yapıştır.",
   "signin.this_app": "bu uygulama",

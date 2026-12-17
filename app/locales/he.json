@@ -69,7 +69,6 @@
   "connect.chatgpt_step3": "לחצו על \"חיבור\" בדף של Kaption. אחר כך שאלו את ChatGPT על ה-WhatsApp שלכם.",
   "connect.chatgpt_open": "פתיחת Plugins ב-ChatGPT",
   "connect.chatgpt_help": "לא רואים \"Add custom MCP server\"? האפשרות קיימת רק בגרסת הדפדפן ובתוכניות בתשלום.",
-  "connect.chatgpt_use_claude": "להשתמש ב-Claude במקום",
   "connect.open": "העתיקו את הכתובת ופתחו את {{app}}",
   "connect.footnote": "הקוד עובד פעם אחת, למשך 10 דקות. משתמשים ב-{{app}} במחשב אחר או בדפדפן אחר? הדביקו במקום זאת בדף הכניסה את הקוד ש-Kaption הציג לכם.",
   "signin.this_app": "האפליקציה הזו",

@@ -230,12 +230,12 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
     expect(page).toContain("open: CHATGPT_PLUGINS_URL,");
   });
 
-  it("mcp-connect-flow.CHATGPT.11 Use Claude instead: claude.ai's one-click form with the same address", () => {
+  it("mcp-connect-flow.CHATGPT.11 the hint is plain text, with no way out to Claude", () => {
     expect(en["connect.chatgpt_help"]).toBe("Don't see Add custom MCP server? It's on the web, on paid plans only.");
-    expect(shown).toContain(`${en["connect.chatgpt_help"]} Use Claude instead`);
-    const claude = claudePrefillUrl(address).replace(/&/g, "&amp;");
-    expect(html).toContain(`<a href="${claude}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-use-claude"`);
-    expect(html).toMatch(/data-testid="connect-chatgpt-use-claude"[^>]*>Use Claude instead</);
+    expect(html).toMatch(/<p[^>]*data-testid="connect-chatgpt-help">[^<]*<\/p>/);
+    expect(shown.endsWith(en["connect.chatgpt_help"])).toBe(true);
+    expect(html).not.toContain("claude.ai");
+    expect(html.match(/<a /g)).toHaveLength(1);
   });
 
   it("mcp-connect-flow.CHATGPT.12, KPI.4 the remember line names the app, never more", () => {
@@ -258,7 +258,7 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
     (code) => {
       const dict = resources[code];
       const keys = Object.keys(en).filter((k) => k.startsWith("connect.chatgpt_"));
-      expect(keys).toHaveLength(11);
+      expect(keys).toHaveLength(10);
       for (const key of keys.filter((k) => k !== "connect.chatgpt_copied")) expect(dict[key], `${code} ${key}`).not.toBe(en[key]);
       expect(dict["connect.chatgpt_title"]).toContain("Kaption");
       expect(dict["connect.chatgpt_title"]).toContain("ChatGPT");
@@ -275,7 +275,6 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
       expect(JSON.stringify(dict)).not.toContain("Developer mode");
       expect(dict["connect.chatgpt_step4"]).toBeUndefined();
       expect(dict["connect.chatgpt_step5"]).toBeUndefined();
-      expect(dict["connect.chatgpt_use_claude"]).toContain("Claude");
     },
   );
 });

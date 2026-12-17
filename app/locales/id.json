@@ -69,7 +69,6 @@
   "connect.chatgpt_step3": "Klik Hubungkan di halaman Kaption. Lalu tanyakan ke ChatGPT tentang WhatsApp Anda.",
   "connect.chatgpt_open": "Buka Plugins ChatGPT",
   "connect.chatgpt_help": "Tidak melihat \"Add custom MCP server\"? Fitur ini hanya ada di versi web, untuk paket berbayar.",
-  "connect.chatgpt_use_claude": "Pakai Claude saja",
   "connect.open": "Salin alamat dan buka {{app}}",
   "connect.footnote": "Kode ini hanya berlaku sekali, selama 10 menit. Memakai {{app}} di komputer atau browser lain? Tempel kode yang ditampilkan Kaption di halaman masuk.",
   "signin.this_app": "aplikasi ini",

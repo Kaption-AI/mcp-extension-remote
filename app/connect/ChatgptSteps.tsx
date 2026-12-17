@@ -3,11 +3,12 @@
 /**
  * mcp-connect-flow.CHATGPT.8-11 — what the go=1 page for ChatGPT shows once the code is remembered. ChatGPT has no
  * one-click form like claude.ai's, so the page stays: the address with Copy, ChatGPT's three steps (Plugins → + → Add
- * custom MCP server), Open ChatGPT Plugins in a new tab, and Claude as the one-click way out.
+ * custom MCP server), Open ChatGPT Plugins in a new tab, and a
+ * one-line hint for people who can't find the option.
  */
 import { useState } from "react";
 import { useI18n } from "../LanguageProvider";
-import { CHATGPT_STEP_KEYS, claudePrefillUrl } from "@/src/connect-flow-v2";
+import { CHATGPT_STEP_KEYS } from "@/src/connect-flow-v2";
 
 /** address: the number's connector address; openUrl: goDestination("chatgpt", …), ChatGPT's Plugins page. */
 export default function ChatgptSteps({ address, openUrl }: { address: string; openUrl: string }) {
@@ -66,19 +67,8 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
       >
         {t("connect.chatgpt_open")}
       </a>
-      {/* CHATGPT.11 — no Add custom MCP server (app, free plan): Claude takes the same address in one click. */}
-      <p className="text-xs text-neutral-500 mt-4 leading-relaxed">
-        {t("connect.chatgpt_help")}{" "}
-        <a
-          href={claudePrefillUrl(address)}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="connect-chatgpt-use-claude"
-          className="text-green-400 font-semibold underline underline-offset-2 hover:text-green-300"
-        >
-          {t("connect.chatgpt_use_claude")}
-        </a>
-      </p>
+      {/* CHATGPT.11 — plain text, no link: people who pick ChatGPT use ChatGPT. */}
+      <p className="text-xs text-neutral-500 mt-4 leading-relaxed" data-testid="connect-chatgpt-help">{t("connect.chatgpt_help")}</p>
     </div>
   );
 }

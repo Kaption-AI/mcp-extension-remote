@@ -69,7 +69,6 @@
   "connect.chatgpt_step3": "Cliquez sur Connecter sur la page de Kaption. Posez ensuite vos questions sur votre WhatsApp à ChatGPT.",
   "connect.chatgpt_open": "Ouvrir les Plugins de ChatGPT",
   "connect.chatgpt_help": "Vous ne voyez pas « Add custom MCP server » ? C'est sur le web, avec un forfait payant uniquement.",
-  "connect.chatgpt_use_claude": "Utiliser Claude à la place",
   "connect.open": "Copier l'adresse et ouvrir {{app}}",
   "connect.footnote": "Le code est valable une fois, pendant 10 minutes. Vous utilisez {{app}} sur un autre ordinateur ou dans un autre navigateur ? Collez plutôt le code affiché par Kaption sur la page de connexion.",
   "signin.this_app": "cette app",
