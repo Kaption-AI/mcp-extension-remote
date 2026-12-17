@@ -60,6 +60,7 @@
   "connect.claude_step2": "Klik Tambahkan",
   "connect.claude_step3": "Klik Hubungkan, lalu Hubungkan lagi di halaman Kaption",
   "connect.chatgpt_title": "Tambahkan Kaption ke ChatGPT",
+  "connect.chatgpt_working": "Mengambil alamat Kaption untuk ChatGPT…",
   "connect.chatgpt_intro": "ChatGPT tidak punya tombol sekali klik seperti Claude, jadi Anda menambahkan Kaption dengan menempelkan alamatnya. Hanya sekitar satu menit, dan cukup sekali.",
   "connect.chatgpt_copy": "Salin alamat",
   "connect.chatgpt_copied": "Tersalin!",

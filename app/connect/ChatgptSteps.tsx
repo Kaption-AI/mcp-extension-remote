@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * mcp-connect-flow.CHATGPT.4-7 — what the go=1 page for ChatGPT shows once the code is remembered. ChatGPT has no
+ * mcp-connect-flow.CHATGPT.8-11 — what the go=1 page for ChatGPT shows once the code is remembered. ChatGPT has no
  * one-click form like claude.ai's, so the page stays: the address with Copy, ChatGPT's steps (Developer mode first, as
  * Create only shows with it on), Open ChatGPT settings in a new tab, and Claude as the one-click way out.
  */
@@ -26,7 +26,7 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
 
   return (
     <div data-testid="connect-chatgpt-steps">
-      {/* CHATGPT.4 */}
+      {/* CHATGPT.8 */}
       <p className="text-sm text-neutral-400 mb-5 leading-relaxed">{t("connect.chatgpt_intro")}</p>
       <div className="rounded-lg border border-green-500/40 bg-neutral-950 p-3.5">
         <label htmlFor="chatgptAddress" className="block text-[13px] text-neutral-400 mb-1.5">
@@ -51,11 +51,11 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
           </button>
         </div>
       </div>
-      {/* CHATGPT.5 */}
+      {/* CHATGPT.9 */}
       <ol className="mt-5 flex flex-col gap-2 text-sm text-neutral-300 list-decimal pl-5" data-testid="connect-chatgpt-step-list">
         {CHATGPT_STEP_KEYS.map((step) => <li key={step}>{t(step)}</li>)}
       </ol>
-      {/* CHATGPT.6 — a new tab, so these steps stay open next to ChatGPT. */}
+      {/* CHATGPT.10 — a new tab, so these steps stay open next to ChatGPT. */}
       <a
         href={openUrl}
         target="_blank"
@@ -66,7 +66,7 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
       >
         {t("connect.chatgpt_open")}
       </a>
-      {/* CHATGPT.7 — no Developer mode or Create (plan, workspace): Claude takes the same address in one click. */}
+      {/* CHATGPT.11 — no Developer mode or Create (plan, workspace): Claude takes the same address in one click. */}
       <p className="text-xs text-neutral-500 mt-4 leading-relaxed">
         {t("connect.chatgpt_help")}{" "}
         <a

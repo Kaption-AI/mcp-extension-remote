@@ -60,6 +60,7 @@
   "connect.claude_step2": "انقر على «إضافة»",
   "connect.claude_step3": "انقر على «ربط»، ثم «ربط» مرة أخرى في صفحة Kaption",
   "connect.chatgpt_title": "أضف Kaption إلى ChatGPT",
+  "connect.chatgpt_working": "جارٍ الحصول على عنوان Kaption لـ ChatGPT…",
   "connect.chatgpt_intro": "لا يوجد في ChatGPT زر بنقرة واحدة مثل Claude، لذلك تضيف Kaption بلصق عنوانه. يستغرق ذلك دقيقة تقريبًا، ومرة واحدة فقط.",
   "connect.chatgpt_copy": "نسخ العنوان",
   "connect.chatgpt_copied": "تم النسخ!",

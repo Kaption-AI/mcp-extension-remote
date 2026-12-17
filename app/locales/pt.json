@@ -60,6 +60,7 @@
   "connect.claude_step2": "Clique em Adicionar",
   "connect.claude_step3": "Clique em Conectar e depois em Conectar de novo na página do Kaption",
   "connect.chatgpt_title": "Adicione o Kaption ao ChatGPT",
+  "connect.chatgpt_working": "Obtendo o endereço do Kaption para o ChatGPT…",
   "connect.chatgpt_intro": "O ChatGPT não tem um botão de um clique como o Claude, então você adiciona o Kaption colando o endereço dele. Leva cerca de um minuto, e só uma vez.",
   "connect.chatgpt_copy": "Copiar endereço",
   "connect.chatgpt_copied": "Copiado!",

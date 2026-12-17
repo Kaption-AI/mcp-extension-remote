@@ -3,7 +3,7 @@
  *
  *   CLAUDE.3             /connect?go=1&app=claude remembers the code, then replaces itself with claude.ai's Add custom
  *                        connector filled in.
- *   CHATGPT.2, 4-8       /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
+ *   CHATGPT.8-13         /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
  *                        (Developer mode first), Open ChatGPT settings in a new tab, and Use Claude instead.
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
@@ -25,23 +25,23 @@ export function claudePrefillUrl(address: string): string {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kaption&connectorUrl=${encodeURIComponent(address)}`;
 }
 
-/** CHATGPT.2, 6 — ChatGPT's connector settings (opened in a new tab); its New connector form stays as ChatGPT draws it. */
+/** CHATGPT.10 — ChatGPT's connector settings (opened in a new tab); its New connector form stays as ChatGPT draws it. */
 export const CHATGPT_CONNECTORS_URL = "https://chatgpt.com/#settings/Connectors";
 
-/** CLAUDE.3, CHATGPT.6 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */
+/** CLAUDE.3, CHATGPT.10 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */
 export function goDestination(app: GoApp, origin: string, masked: string | null | undefined): string {
   return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_CONNECTORS_URL;
 }
 
 /**
- * CLAUDE.3, CHATGPT.4 — whether a go=1 page leaves for the app by itself once the code is remembered. Only Claude's:
+ * CLAUDE.3, CHATGPT.8 — whether a go=1 page leaves for the app by itself once the code is remembered. Only Claude's:
  * claude.ai takes the address in its link, while ChatGPT has no such form, so its page stays and shows the steps.
  */
 export function goLeaves(app: GoApp): boolean {
   return app === "claude";
 }
 
-/** CHATGPT.5 — ChatGPT's steps, on the go=1 page and on the plain app=chatgpt page alike. */
+/** CHATGPT.9 — ChatGPT's steps, on the go=1 page and on the plain app=chatgpt page alike. */
 export const CHATGPT_STEP_KEYS = [
   "connect.chatgpt_step1",
   "connect.chatgpt_step2",
@@ -59,7 +59,7 @@ export function goApp(search: string): GoApp | null {
 }
 
 /**
- * KPI.4, CHATGPT.8 — the relay's remember line for a go=1 page, with its app when it is one of the two (an enum, never a
+ * KPI.4, CHATGPT.12 — the relay's remember line for a go=1 page, with its app when it is one of the two (an enum, never a
  * code, phone or address); "[connect_v2] remember ok" stays its prefix.
  */
 export function rememberLogLine(app: unknown): string {

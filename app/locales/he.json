@@ -60,6 +60,7 @@
   "connect.claude_step2": "לחצו על \"הוספה\"",
   "connect.claude_step3": "לחצו על \"חיבור\", ואז שוב על \"חיבור\" בדף של Kaption",
   "connect.chatgpt_title": "הוספת Kaption ל-ChatGPT",
+  "connect.chatgpt_working": "מקבלים את הכתובת של Kaption עבור ChatGPT…",
   "connect.chatgpt_intro": "ב-ChatGPT אין כפתור בלחיצה אחת כמו ב-Claude, אז מוסיפים את Kaption על ידי הדבקת הכתובת שלו. זה לוקח בערך דקה, ורק פעם אחת.",
   "connect.chatgpt_copy": "העתקת הכתובת",
   "connect.chatgpt_copied": "הועתק!",

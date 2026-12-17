@@ -60,6 +60,7 @@
   "connect.claude_step2": "点击“添加”",
   "connect.claude_step3": "点击“连接”，然后在 Kaption 页面上再次点击“连接”",
   "connect.chatgpt_title": "将 Kaption 添加到 ChatGPT",
+  "connect.chatgpt_working": "正在获取用于 ChatGPT 的 Kaption 地址…",
   "connect.chatgpt_intro": "ChatGPT 没有像 Claude 那样的一键按钮，所以需要粘贴 Kaption 的地址来添加。大约一分钟，只需操作一次。",
   "connect.chatgpt_copy": "复制地址",
   "connect.chatgpt_copied": "已复制！",

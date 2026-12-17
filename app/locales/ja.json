@@ -60,6 +60,7 @@
   "connect.claude_step2": "「追加」をクリックします",
   "connect.claude_step3": "「接続」をクリックし、Kaption のページでもう一度「接続」をクリックします",
   "connect.chatgpt_title": "Kaption を ChatGPT に追加",
+  "connect.chatgpt_working": "ChatGPT 用の Kaption のアドレスを取得しています…",
   "connect.chatgpt_intro": "ChatGPT には Claude のようなワンクリックのボタンがないため、Kaption のアドレスを貼り付けて追加します。所要時間は約 1 分で、最初の 1 回だけです。",
   "connect.chatgpt_copy": "アドレスをコピー",
   "connect.chatgpt_copied": "コピーしました！",

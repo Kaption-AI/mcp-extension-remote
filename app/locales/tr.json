@@ -60,6 +60,7 @@
   "connect.claude_step2": "Ekle'ye tıkla",
   "connect.claude_step3": "Bağlan'a tıkla, ardından Kaption'ın sayfasında yeniden Bağlan'a tıkla",
   "connect.chatgpt_title": "Kaption'ı ChatGPT'ye ekle",
+  "connect.chatgpt_working": "ChatGPT için Kaption'ın adresi alınıyor…",
   "connect.chatgpt_intro": "ChatGPT'de Claude'daki gibi tek tıklık bir düğme yok; bu yüzden Kaption'ı adresini yapıştırarak eklersin. Yaklaşık bir dakika sürer ve yalnızca bir kez yapılır.",
   "connect.chatgpt_copy": "Adresi kopyala",
   "connect.chatgpt_copied": "Kopyalandı!",

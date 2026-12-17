@@ -5,7 +5,7 @@
  * fragment (#c=…, never sent to a server by the browser), is remembered on this browser for Kaption's sign-in page,
  * and the page shows the one thing left to do: add the connector in the app. Nothing here signs anyone in.
  *
- * mcp-connect-flow.CLAUDE.1-3, CHATGPT.2, 4 — with go=1 (made only by Kaption's MCP_CONNECT_FLOW_V2) the page was opened
+ * mcp-connect-flow.CLAUDE.1-3, CHATGPT.8 — with go=1 (made only by Kaption's MCP_CONNECT_FLOW_V2) the page was opened
  * on the click, before the code existed: it waits for the code to arrive in the fragment and remembers it. For Claude it
  * then replaces itself with claude.ai's Add custom connector filled in; for ChatGPT, which has no such form, it stays and
  * shows the address and ChatGPT's steps (ChatgptSteps). Without go=1 nothing changes.
@@ -26,7 +26,7 @@ const APPS = {
   chatgpt: {
     name: "ChatGPT",
     open: "https://chatgpt.com/#settings/Connectors",
-    // mcp-connect-flow.CHATGPT.5 — the same five steps as the go=1 page.
+    // mcp-connect-flow.CHATGPT.9 — the same five steps as the go=1 page.
     steps: CHATGPT_STEP_KEYS,
   },
 } as const;
@@ -95,7 +95,7 @@ export default function ConnectPage() {
   }, []);
 
   /**
-   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, 4, 8, KPI.2, CLAUDE.7, SAFETY.1-2 — tell Kaption's tab the page opened, wait for
+   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.8, 12, 13, KPI.2, CLAUDE.7, SAFETY.1-2 — tell Kaption's tab the page opened, wait for
    * #c=… (set by Kaption once its code is ready), remember it, drop the opener, then leave for Claude or stay for ChatGPT.
    */
   function goFlow(going: GoApp, start: URL): () => void {
@@ -116,7 +116,7 @@ export default function ConnectPage() {
       void fetch("/connect/remember", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // CHATGPT.8 — the app (an enum) lets the relay's remember line tell Claude's page from ChatGPT's.
+        // CHATGPT.12 — the app (an enum) lets the relay's remember line tell Claude's page from ChatGPT's.
         body: JSON.stringify({ code, v2: true, app: going }),
       })
         .then(async (res) => {
@@ -126,7 +126,7 @@ export default function ConnectPage() {
             setMasked(data.masked);
             setServer(address);
             setState("ready");
-            // CHATGPT.1, 4 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
+            // CHATGPT.1, 8 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
             if (going === "chatgpt") {
               try {
                 void navigator.clipboard?.writeText(address).catch(() => undefined);
@@ -136,7 +136,7 @@ export default function ConnectPage() {
             try {
               window.opener = null;
             } catch {}
-            // CLAUDE.3 leaves for claude.ai; CHATGPT.4 stays (state ready) and shows the steps.
+            // CLAUDE.3 leaves for claude.ai; CHATGPT.8 stays (state ready) and shows the steps.
             if (goLeaves(going)) window.location.replace(goDestination(going, start.origin, data.masked));
           } else {
             done = false;
@@ -172,7 +172,7 @@ export default function ConnectPage() {
 
   const other = appId === "other";
   const app = other ? null : APPS[appId];
-  // mcp-connect-flow.CHATGPT.4 — ChatGPT's go=1 page, code remembered: it stays here with the steps.
+  // mcp-connect-flow.CHATGPT.8 — ChatGPT's go=1 page, code remembered: it stays here with the steps.
   const chatgptSteps = go === "chatgpt" && state === "ready";
   const errorText = translateError(t, { errorKey: error.key, errorParams: error.params, error: error.text }, "connect.expired");
 
@@ -194,7 +194,8 @@ export default function ConnectPage() {
         </h1>
         {state === "working" && (
           <p className="text-sm text-neutral-400" data-testid={go ? "connect-go-working" : undefined}>
-            {go ? t("connect.go_working", { app: APPS[go].name }) : t("connect.working")}
+            {/* mcp-connect-flow.CHATGPT.13 — ChatGPT's page stays, so its wait never says ChatGPT opens by itself. */}
+            {go === "chatgpt" ? t("connect.chatgpt_working") : go ? t("connect.go_working", { app: APPS[go].name }) : t("connect.working")}
           </p>
         )}
         {go && state === "ready" && goLeaves(go) && (
