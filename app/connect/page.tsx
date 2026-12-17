@@ -14,7 +14,7 @@ import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, type GoApp } from "@/src/connect-flow-v2";
+import { CHATGPT_PLUGINS_URL, CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, type GoApp } from "@/src/connect-flow-v2";
 import ChatgptSteps from "./ChatgptSteps";
 
 const APPS = {
@@ -25,8 +25,8 @@ const APPS = {
   },
   chatgpt: {
     name: "ChatGPT",
-    open: "https://chatgpt.com/#settings/Connectors",
-    // mcp-connect-flow.CHATGPT.9 — the same five steps as the go=1 page.
+    open: CHATGPT_PLUGINS_URL,
+    // mcp-connect-flow.CHATGPT.9 — the same three steps as the go=1 page.
     steps: CHATGPT_STEP_KEYS,
   },
 } as const;

@@ -2,14 +2,14 @@
 
 /**
  * mcp-connect-flow.CHATGPT.8-11 — what the go=1 page for ChatGPT shows once the code is remembered. ChatGPT has no
- * one-click form like claude.ai's, so the page stays: the address with Copy, ChatGPT's steps (Developer mode first, as
- * Create only shows with it on), Open ChatGPT settings in a new tab, and Claude as the one-click way out.
+ * one-click form like claude.ai's, so the page stays: the address with Copy, ChatGPT's three steps (Plugins → + → Add
+ * custom MCP server), Open ChatGPT Plugins in a new tab, and Claude as the one-click way out.
  */
 import { useState } from "react";
 import { useI18n } from "../LanguageProvider";
 import { CHATGPT_STEP_KEYS, claudePrefillUrl } from "@/src/connect-flow-v2";
 
-/** address: the number's connector address; openUrl: goDestination("chatgpt", …), ChatGPT's connector settings. */
+/** address: the number's connector address; openUrl: goDestination("chatgpt", …), ChatGPT's Plugins page. */
 export default function ChatgptSteps({ address, openUrl }: { address: string; openUrl: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -66,7 +66,7 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
       >
         {t("connect.chatgpt_open")}
       </a>
-      {/* CHATGPT.11 — no Developer mode or Create (plan, workspace): Claude takes the same address in one click. */}
+      {/* CHATGPT.11 — no Add custom MCP server (app, free plan): Claude takes the same address in one click. */}
       <p className="text-xs text-neutral-500 mt-4 leading-relaxed">
         {t("connect.chatgpt_help")}{" "}
         <a

@@ -11,7 +11,7 @@ import SignIn from "../app/authorize/SignIn";
 import ChatgptSteps from "../app/connect/ChatgptSteps";
 import { LANGUAGES, resources } from "../app/i18n";
 import {
-  CHATGPT_CONNECTORS_URL,
+  CHATGPT_PLUGINS_URL,
   CHATGPT_STEP_KEYS,
   CONNECT_V2_COOKIE,
   GO_PASTE_AFTER_MS,
@@ -50,9 +50,9 @@ describe("mcp-connect-flow.CLAUDE.3, CHATGPT.10 the go=1 page's destination", ()
     expect(goDestination("claude", ORIGIN, null)).toBe(claudePrefillUrl(`${ORIGIN}/mcp`));
   });
 
-  it("mcp-connect-flow.CHATGPT.10 ChatGPT's connector settings", () => {
-    expect(goDestination("chatgpt", ORIGIN, "+1 ••• 0123")).toBe(CHATGPT_CONNECTORS_URL);
-    expect(CHATGPT_CONNECTORS_URL).toBe("https://chatgpt.com/#settings/Connectors");
+  it("mcp-connect-flow.CHATGPT.10 ChatGPT's Plugins page", () => {
+    expect(goDestination("chatgpt", ORIGIN, "+1 ••• 0123")).toBe(CHATGPT_PLUGINS_URL);
+    expect(CHATGPT_PLUGINS_URL).toBe("https://chatgpt.com/plugins");
   });
 
   it("mcp-connect-flow.FLAG.3 only go=1 with claude or chatgpt is the new page; every other /connect link is today's", () => {
@@ -198,35 +198,41 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
 
   it("mcp-connect-flow.CHATGPT.8 the title, the intro and the address with Copy address", () => {
     expect(en["connect.chatgpt_title"]).toBe("Add Kaption to ChatGPT");
+    expect(en["connect.chatgpt_intro"]).toBe("Copy this address and paste it in ChatGPT.");
     expect(shown).toContain(en["connect.chatgpt_intro"]);
     expect(html).toContain(`value="${address.replace(/&/g, "&amp;")}"`);
     expect(html).toMatch(/data-testid="connect-chatgpt-copy"[^>]*>Copy address</);
     expect(en["connect.chatgpt_copied"]).toBe("Copied!");
   });
 
-  it("mcp-connect-flow.CHATGPT.9 five numbered steps, Developer mode first, the same on the plain app=chatgpt page", () => {
-    expect(CHATGPT_STEP_KEYS).toHaveLength(5);
+  it("mcp-connect-flow.CHATGPT.9 three numbered steps (Plugins → + → Add custom MCP server), the same on the plain app=chatgpt page", () => {
+    expect(CHATGPT_STEP_KEYS).toHaveLength(3);
     const items = [...html.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decode(m[1]));
     expect(items).toEqual(CHATGPT_STEP_KEYS.map((key) => en[key]));
-    expect(items[0]).toContain("Developer mode");
-    expect(items[1]).toContain("Create");
-    expect(items[2]).toContain("OAuth");
-    expect(items[3]).toContain("I trust this application");
-    expect(items[4]).toContain("+ → More → Developer mode");
+    expect(items).toEqual([
+      "In ChatGPT, open Plugins, click + and choose Add custom MCP server.",
+      "Paste the address, name it Kaption, choose OAuth, accept the warning and click Create.",
+      "Click Connect on Kaption's page. Then ask ChatGPT about your WhatsApp.",
+    ]);
     expect(html).toMatch(/<ol[^>]*data-testid="connect-chatgpt-step-list"/);
     expect(page).toContain("steps: CHATGPT_STEP_KEYS,");
-    // The old three steps are gone.
+    // No step key is left over from the longer versions.
     expect(Object.keys(en).filter((k) => k.startsWith("connect.chatgpt_step")).sort()).toEqual([...CHATGPT_STEP_KEYS].sort());
   });
 
-  it("mcp-connect-flow.CHATGPT.10 Open ChatGPT settings opens the connector settings in a new tab", () => {
+  it("mcp-connect-flow.CHATGPT.10 Open ChatGPT Plugins opens chatgpt.com/plugins in a new tab, and copies again", () => {
     expect(html).toMatch(
-      new RegExp(`<a href="${CHATGPT_CONNECTORS_URL.replace(/[.#/]/g, "\\$&")}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-open"[^>]*>Open ChatGPT settings</a>`),
+      new RegExp(`<a href="${CHATGPT_PLUGINS_URL.replace(/[.#/]/g, "\\$&")}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-open"[^>]*>Open ChatGPT Plugins</a>`),
     );
+    const steps = readFileSync(path.resolve(__dirname, "../app/connect/ChatgptSteps.tsx"), "utf8");
+    expect(steps.slice(steps.indexOf("href={openUrl}"))).toMatch(/^href=\{openUrl\}[\s\S]*?onClick=\{\(\) => \{ void copy\(\); \}\}/);
+    // The plain app=chatgpt page opens the same page.
+    expect(page).toContain("open: CHATGPT_PLUGINS_URL,");
   });
 
   it("mcp-connect-flow.CHATGPT.11 Use Claude instead: claude.ai's one-click form with the same address", () => {
-    expect(shown).toContain(en["connect.chatgpt_help"]);
+    expect(en["connect.chatgpt_help"]).toBe("Don't see Add custom MCP server? It's on the web, on paid plans only.");
+    expect(shown).toContain(`${en["connect.chatgpt_help"]} Use Claude instead`);
     const claude = claudePrefillUrl(address).replace(/&/g, "&amp;");
     expect(html).toContain(`<a href="${claude}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-use-claude"`);
     expect(html).toMatch(/data-testid="connect-chatgpt-use-claude"[^>]*>Use Claude instead</);
@@ -252,15 +258,23 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
     (code) => {
       const dict = resources[code];
       const keys = Object.keys(en).filter((k) => k.startsWith("connect.chatgpt_"));
-      expect(keys).toHaveLength(13);
+      expect(keys).toHaveLength(11);
       for (const key of keys.filter((k) => k !== "connect.chatgpt_copied")) expect(dict[key], `${code} ${key}`).not.toBe(en[key]);
       expect(dict["connect.chatgpt_title"]).toContain("Kaption");
       expect(dict["connect.chatgpt_title"]).toContain("ChatGPT");
-      expect(dict["connect.chatgpt_step1"]).toContain("Developer mode");
+      expect(dict["connect.chatgpt_intro"]).toContain("ChatGPT");
+      expect(dict["connect.chatgpt_step1"]).toContain("Plugins");
+      expect(dict["connect.chatgpt_step1"]).toContain("Add custom MCP server");
+      expect(dict["connect.chatgpt_step2"]).toContain("Kaption");
+      expect(dict["connect.chatgpt_step2"]).toContain("OAuth");
+      expect(dict["connect.chatgpt_step2"]).toContain("Create");
       expect(dict["connect.chatgpt_step3"]).toContain("Kaption");
-      expect(dict["connect.chatgpt_step3"]).toContain("MCP");
-      expect(dict["connect.chatgpt_step3"]).toContain("OAuth");
-      expect(dict["connect.chatgpt_step4"]).toContain("I trust this application");
+      expect(dict["connect.chatgpt_step3"]).toContain("ChatGPT");
+      expect(dict["connect.chatgpt_open"]).toContain("Plugins");
+      expect(dict["connect.chatgpt_help"]).toContain("Add custom MCP server");
+      expect(JSON.stringify(dict)).not.toContain("Developer mode");
+      expect(dict["connect.chatgpt_step4"]).toBeUndefined();
+      expect(dict["connect.chatgpt_step5"]).toBeUndefined();
       expect(dict["connect.chatgpt_use_claude"]).toContain("Claude");
     },
   );

@@ -4,7 +4,8 @@
  *   CLAUDE.3             /connect?go=1&app=claude remembers the code, then replaces itself with claude.ai's Add custom
  *                        connector filled in.
  *   CHATGPT.8-13         /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
- *                        (Developer mode first), Open ChatGPT settings in a new tab, and Use Claude instead.
+ *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and Use Claude
+ *                        instead.
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
  *   SIGNIN.1-4           What the sign-in page shows in v2.
@@ -25,12 +26,15 @@ export function claudePrefillUrl(address: string): string {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kaption&connectorUrl=${encodeURIComponent(address)}`;
 }
 
-/** CHATGPT.10 — ChatGPT's connector settings (opened in a new tab); its New connector form stays as ChatGPT draws it. */
-export const CHATGPT_CONNECTORS_URL = "https://chatgpt.com/#settings/Connectors";
+/**
+ * CHATGPT.10 — ChatGPT's Plugins page (opened in a new tab), where + → Add custom MCP server lives since ChatGPT dropped
+ * Developer mode (~Oct 2026; web only, paid plans). Its form stays as ChatGPT draws it.
+ */
+export const CHATGPT_PLUGINS_URL = "https://chatgpt.com/plugins";
 
 /** CLAUDE.3, CHATGPT.10 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */
 export function goDestination(app: GoApp, origin: string, masked: string | null | undefined): string {
-  return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_CONNECTORS_URL;
+  return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_PLUGINS_URL;
 }
 
 /**
@@ -41,13 +45,11 @@ export function goLeaves(app: GoApp): boolean {
   return app === "claude";
 }
 
-/** CHATGPT.9 — ChatGPT's steps, on the go=1 page and on the plain app=chatgpt page alike. */
+/** CHATGPT.9 — ChatGPT's three steps, on the go=1 page and on the plain app=chatgpt page alike. */
 export const CHATGPT_STEP_KEYS = [
   "connect.chatgpt_step1",
   "connect.chatgpt_step2",
   "connect.chatgpt_step3",
-  "connect.chatgpt_step4",
-  "connect.chatgpt_step5",
 ] as const;
 
 /** CLAUDE.1 — the go=1 page's app, or null for any other /connect link (today's page, unchanged). */
