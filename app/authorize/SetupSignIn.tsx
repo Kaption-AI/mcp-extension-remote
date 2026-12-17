@@ -36,6 +36,19 @@ function writeInstallFlag(value: number | null): void {
   } catch { /* storage blocked: the person presses the button themselves */ }
 }
 
+/**
+ * mcp-connect-flow.SETUP_KPI.6 — tell the relay about a click (it forwards to GA4 when that is on). Fire-and-forget:
+ * sendBeacon survives the page navigating away, and any failure (no sendBeacon, blocked, offline) is ignored so the
+ * button still does what it does.
+ */
+function beacon(attempt: string | undefined, name: string, store?: InstallTarget): void {
+  if (!attempt) return;
+  try {
+    if (typeof navigator.sendBeacon !== "function") return;
+    navigator.sendBeacon("/authorize/setup/event", new Blob([JSON.stringify({ name, attempt, store })], { type: "application/json" }));
+  } catch { /* analytics only */ }
+}
+
 type Started = { attempt: string; code: string; app: string; expiresAt: number; maskedOwner: string | null };
 type Phase = "starting" | "ready" | "done" | "expired" | "error";
 
@@ -123,7 +136,8 @@ export default function SetupSignIn({
         const res = await fetch("/authorize/setup/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ setup: setupId, oauthReqInfo }),
+          // SETUP_KPI.5 — the click id and language go with the attempt, for the funnel's GA4 events.
+          body: JSON.stringify({ setup: setupId, oauthReqInfo, ref: setupRef, lang }),
         });
         const data = (await res.json()) as Partial<Started>;
         if (!alive) return;
@@ -202,6 +216,7 @@ export default function SetupSignIn({
   // SETUP_SIGNIN.2-3 — the desktop app's link; a page that keeps focus means the app is probably not installed.
   const openApp = useCallback(() => {
     if (!started) return;
+    beacon(started.attempt, "mcp_setup_open_kaption");
     setAsked("desktop");
     blurred.current = false;
     window.location.href = claimLink(setupId, started.attempt);
@@ -230,9 +245,11 @@ export default function SetupSignIn({
   }, [extension, started, askExtension]);
 
   // SETUP_SIGNIN.11 — an install button: remember it in this tab so coming back finds the new extension.
-  const onInstallClick = useCallback(() => {
+  // SETUP_KPI.6 — and record which one (the link opens whatever happens to the beacon).
+  const onInstallClick = useCallback((target: InstallTarget) => {
+    beacon(started?.attempt, "mcp_setup_install_click", target);
     if (!readInstallFlag()) writeInstallFlag(1);
-  }, []);
+  }, [started]);
   const installLabel = (target: InstallTarget) =>
     t(target === "chrome" ? "setup.install_chrome" : target === "edge" ? "setup.install_edge" : target === "mac" ? "setup.download_mac" : "setup.download_windows");
   const others = (["chrome", "edge", "mac", "windows"] as InstallTarget[]).filter((target) => target !== lead);
@@ -276,12 +293,12 @@ export default function SetupSignIn({
   const installBlock = (
     <section className="flex flex-col gap-2.5" data-testid="setup-install">
       <h2 className="text-sm font-semibold text-neutral-100">{t("setup.install_heading")}</h2>
-      <a className={`${primary} text-center block`} href={installLink(lead, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${lead}`} onClick={onInstallClick}>
+      <a className={`${primary} text-center block`} href={installLink(lead, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${lead}`} onClick={() => onInstallClick(lead)}>
         {installLabel(lead)}
       </a>
       <div className="grid grid-cols-3 gap-2">
         {others.map((target) => (
-          <a key={target} className={`${secondary} text-xs px-2`} href={installLink(target, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${target}`} onClick={onInstallClick}>
+          <a key={target} className={`${secondary} text-xs px-2`} href={installLink(target, lang, setupRef)} target="_blank" rel="noopener noreferrer" data-testid={`setup-install-${target}`} onClick={() => onInstallClick(target)}>
             {installLabel(target)}
           </a>
         ))}
@@ -303,7 +320,7 @@ export default function SetupSignIn({
         <>
           <p className="text-xs text-green-400 mb-3" data-testid="setup-detected">{t("setup.detected")}</p>
           <div className="flex flex-col gap-2.5">
-            <button type="button" className={primary} disabled={!started} data-testid="setup-open-extension" onClick={() => { void askExtension(); }}>
+            <button type="button" className={primary} disabled={!started} data-testid="setup-open-extension" onClick={() => { beacon(started?.attempt, "mcp_setup_approve_web_click"); void askExtension(); }}>
               {t("setup.open_whatsapp_web")}
             </button>
             <button type="button" className={secondary} disabled={!started} data-testid="setup-open-app" onClick={openApp}>

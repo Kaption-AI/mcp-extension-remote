@@ -197,4 +197,6 @@
   // - OPENAI_APPS_CHALLENGE_TOKEN: Exact token issued by the OpenAI plugin portal
   // - OPENAI_REVIEW_PASSWORD_SHA256: SHA-256 hex digest of reviewer password
   // - OPENAI_REVIEW_PHONE: Dedicated synthetic review account phone number
+  // - GA4_MP_API_SECRET (optional): GA4 Measurement Protocol API secret for G-48T4DRM70E; unset = the setup funnel is
+  //   only logged (mcp-connect-flow.SETUP_KPI.4)
 }

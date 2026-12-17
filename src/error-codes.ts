@@ -109,6 +109,8 @@ export const ERROR_GROUPS: ErrorGroup[] = [
       { code: "setup_expired", status: "400 / 404 / 410", meaning: "The setup link expired or was already used.", fix: "Start the setup again." },
       { code: "setup_taken", status: "409", meaning: "This setup link was already claimed by another WhatsApp number." },
       { code: "phone_mismatch", status: "403", meaning: "The WhatsApp number that confirmed does not match the one signing in." },
+      { code: "unknown_event", status: "400", meaning: "The setup page sent a click event the relay does not record." },
+      { code: "unknown_store", status: "400", meaning: "The setup page's install click named no known store (mac, windows, chrome or edge)." },
       { code: "handshake_unavailable", status: "502", meaning: "Kaption's WhatsApp handshake service did not answer.", fix: "Try again." },
     ],
   },

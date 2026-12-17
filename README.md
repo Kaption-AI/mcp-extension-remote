@@ -253,6 +253,7 @@ scripts/
 | `OPENAI_APPS_CHALLENGE_TOKEN` | Exact domain-verification token issued by the OpenAI plugin portal |
 | `OPENAI_REVIEW_PASSWORD_SHA256` | Lowercase SHA-256 hex digest of the high-entropy reviewer password |
 | `OPENAI_REVIEW_PHONE` | Phone number used as the dedicated review username and to derive the synthetic account's opaque reference |
+| `GA4_MP_API_SECRET` | Optional. GA4 Measurement Protocol API secret for the website's property `G-48T4DRM70E` (GA4 Admin → Data streams → the kaptionai.com web stream → Measurement Protocol API secrets). When set, the setup-ID funnel (`mcp_setup_created`, `_signin_shown`, `_claim_requested`, `_claimed`, `_claim_refused`, `_oauth_completed`, and the sign-in page's `_install_click`, `_open_kaption`, `_approve_web_click`) is also sent to GA4 (mcp-connect-flow.SETUP_KPI.4-6). Unset: only the `[setup]` log lines, nothing leaves the relay |
 
 The three `OPENAI_*` values are also configured as GitHub Actions repository
 secrets. Add all three together, then run the manual **Test, Build & Deploy**

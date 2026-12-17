@@ -9,21 +9,29 @@ import { redirectDestination } from "./connect-code";
 import { gateSignIn } from "./another-app";
 import { DEFAULT_CONNECTION_LIFETIME } from "./connection-lifetime-options";
 import {
-  logSetup,
+  SETUP_CLICK_EVENTS,
+  SETUP_INSTALL_STORES,
   pollAttempt,
   readSetupId,
+  reportSetup,
+  sendSetupEvent,
   setupAppName,
+  setupAppParam,
   setupSignInOn,
   startAttempt,
+  takeEvent,
+  type SetupClickEvent,
   type SetupDeps,
 } from "./setup-id";
+import { ga4Enabled, type WaitUntil } from "./ga4";
 import type { Env } from "./types";
 import { logConnectionSource } from "./connection-source";
 
 /** SETUP_CLAIM.6 — "<attempt id>.<browser secret>", HttpOnly, this site's /authorize only, 30 minutes. */
 export const SETUP_COOKIE = "kaption_setup";
 
-export type SetupSignInEnv = Pick<Env, "OAUTH_KV" | "EPHEMERAL_STATE_SECRET" | "INTERNAL_API_KEY" | "PHONE_REF_SECRET" | "MCP_SETUP_ID" | "OAUTH_PROVIDER">;
+export type SetupSignInEnv = Pick<Env, "OAUTH_KV" | "EPHEMERAL_STATE_SECRET" | "INTERNAL_API_KEY" | "PHONE_REF_SECRET" | "MCP_SETUP_ID" | "OAUTH_PROVIDER"> &
+  Partial<Pick<Env, "GA4_MP_API_SECRET">>;
 
 async function signedRequest(env: SetupSignInEnv, oauthReqInfo: unknown): Promise<AuthRequest | null> {
   if (typeof oauthReqInfo !== "string" || !oauthReqInfo) return null;
@@ -49,7 +57,12 @@ export type StartAnswer =
   | { ok: false; status: number; error: string };
 
 /** SETUP_SIGNIN.7 — one attempt per opening of the page. */
-export async function startSetupSignIn(env: SetupSignInEnv, deps: SetupDeps, input: { setup?: unknown; oauthReqInfo?: unknown }): Promise<StartAnswer> {
+export async function startSetupSignIn(
+  env: SetupSignInEnv,
+  deps: SetupDeps,
+  input: { setup?: unknown; oauthReqInfo?: unknown; ref?: unknown; lang?: unknown },
+  waitUntil?: WaitUntil,
+): Promise<StartAnswer> {
   const request = await signedRequest(env, input.oauthReqInfo);
   if (!request) return { ok: false, status: 400, error: "invalid_oauth_state" };
   const info = await readSetupId(env.EPHEMERAL_STATE_SECRET, input.setup);
@@ -62,9 +75,12 @@ export async function startSetupSignIn(env: SetupSignInEnv, deps: SetupDeps, inp
     registered = null;
   }
   const app = setupAppName(redirectDestination(request.redirectUri), registered);
-  const started = await startAttempt(deps, info, app);
+  // SETUP_KPI.5 — the page's click id (the relay put it on the page from the signed address) and language, kept with
+  // the attempt for GA4 only.
+  const extras = { ref: typeof input.ref === "string" ? input.ref : null, lang: typeof input.lang === "string" ? input.lang : null };
+  const started = await startAttempt(deps, info, app, extras);
   if (!started) return { ok: false, status: 410, error: "setup_expired" };
-  logSetup("signin_shown");
+  reportSetup({ env, waitUntil }, "signin_shown", null, { setupId: info.id, app, ...extras });
   return {
     ok: true,
     attempt: started.attemptId,
@@ -87,6 +103,7 @@ export async function pollSetupSignIn(
   deps: SetupDeps,
   input: { attempt?: unknown; oauthReqInfo?: unknown },
   cookie: string | undefined,
+  waitUntil?: WaitUntil,
 ): Promise<PollAnswer> {
   const [cookieAttempt, secret] = (cookie ?? "").split(".");
   if (!cookieAttempt || cookieAttempt !== input.attempt) return { ok: false, status: 403, error: "setup_expired" };
@@ -111,11 +128,48 @@ export async function pollSetupSignIn(
       scope: request.scope,
       userId: accountRef,
     });
-    logSetup("oauth_completed", taken.via);
+    reportSetup({ env, waitUntil }, "oauth_completed", taken.via, taken.facts);
     logConnectionSource("website");
     return { ok: true, status: "done", redirectTo };
   } catch {
     console.error(`[setup] OAuth completion failed for ${sanitizeAccountRefForLog(accountRef)}`);
     return { ok: false, status: 500, error: "authorization_failed" };
   }
+}
+
+export type ClickAnswer = { ok: true; sent: boolean } | { ok: false; status: number; error: string };
+
+/**
+ * SETUP_KPI.6 — a click on the sign-in page (POST /authorize/setup/event, navigator.sendBeacon): an install button
+ * (mcp_setup_install_click, store mac/windows/chrome/edge), Open Kaption (mcp_setup_open_kaption) or Approve in WhatsApp
+ * Web (mcp_setup_approve_web_click), forwarded to GA4. Only those names; only from the browser that holds the attempt
+ * (its HttpOnly cookie); a limited number per network address. Without GA4_MP_API_SECRET nothing is read or sent.
+ */
+export async function recordSetupClick(
+  env: SetupSignInEnv,
+  deps: SetupDeps,
+  input: { name?: unknown; store?: unknown; attempt?: unknown },
+  cookie: string | undefined,
+  ip: string,
+  waitUntil?: WaitUntil,
+): Promise<ClickAnswer> {
+  const name = typeof input.name === "string" && (SETUP_CLICK_EVENTS as readonly string[]).includes(input.name) ? (input.name as SetupClickEvent) : null;
+  if (!name) return { ok: false, status: 400, error: "unknown_event" };
+  let store: string | undefined;
+  if (name === "mcp_setup_install_click") {
+    if (typeof input.store !== "string" || !(SETUP_INSTALL_STORES as readonly string[]).includes(input.store)) {
+      return { ok: false, status: 400, error: "unknown_store" };
+    }
+    store = input.store;
+  }
+  if (!ga4Enabled(env)) return { ok: true, sent: false };
+  const limit = await takeEvent(deps.kv, ip);
+  if (!limit.allowed) return { ok: false, status: 429, error: "rate_limited" };
+  const [cookieAttempt, secret] = (cookie ?? "").split(".");
+  if (!cookieAttempt || cookieAttempt !== input.attempt) return { ok: false, status: 403, error: "setup_expired" };
+  const attempt = await pollAttempt(deps, cookieAttempt, secret, false);
+  if (attempt.status === "expired") return { ok: false, status: 410, error: "setup_expired" };
+  const { facts } = attempt;
+  sendSetupEvent({ env, waitUntil }, name, facts, { setup_ref: facts.ref, lang: facts.lang, app: setupAppParam(facts.app), store });
+  return { ok: true, sent: true };
 }

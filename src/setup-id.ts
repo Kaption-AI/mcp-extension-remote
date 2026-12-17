@@ -19,6 +19,7 @@ import { maskPhone, normalizeConnectCode } from "./connect-code";
 import { normalizeLanguage, type LanguageCode } from "../app/language";
 import { normalizeAndValidatePhone, openState, sealState } from "./otp";
 import { readSlidingCounter, slidingStatus, writeSlidingCounter, type LimitStatus } from "./rate-limit";
+import { ga4Enabled, opaqueUuid, randomUuid, sendGa4, type Ga4Env, type Ga4Params, type WaitUntil } from "./ga4";
 
 // ─── The ID (SETUP_ID.3-4) ───────────────────────────────────────────────────────────────
 
@@ -210,6 +211,10 @@ export interface AttemptRecord {
   status: "waiting" | "approved" | "done";
   phone?: string;
   via?: ClaimVia;
+  /** SETUP_ID.8, SETUP_KPI.5 — the website's click id the page was opened with (analytics only). */
+  ref?: string;
+  /** SETUP_ID.7, SETUP_KPI.5 — the page's language (analytics only). */
+  lang?: string;
 }
 
 export type ClaimVia = "desktop" | "extension" | "code";
@@ -297,7 +302,7 @@ export interface StartedAttempt {
 }
 
 /** SETUP_SIGNIN.7 — a new attempt for this page opening; null when the ID no longer works. */
-export async function startAttempt(deps: SetupDeps, info: SetupIdInfo, app: string): Promise<StartedAttempt | null> {
+export async function startAttempt(deps: SetupDeps, info: SetupIdInfo, app: string, extras: SetupExtras = {}): Promise<StartedAttempt | null> {
   const now = deps.now?.() ?? Date.now();
   let record = await readSetup(deps, info.id);
   if (!usable(info, record, now)) return null;
@@ -317,6 +322,11 @@ export async function startAttempt(deps: SetupDeps, info: SetupIdInfo, app: stri
     createdAt: now,
     status: "waiting",
   };
+  // SETUP_KPI.5 — kept with the attempt so the later steps' GA4 events carry the same click id and language.
+  const ref = normalizeSetupRef(extras.ref);
+  const lang = normalizeLanguage(extras.lang);
+  if (ref) attempt.ref = ref;
+  if (lang) attempt.lang = lang;
   await writeAttempt(deps, attemptId, attempt);
   await deps.kv.put(codeKey(code), await sealState({ attemptId }, ATTEMPT_TTL_SECONDS, deps.secret), { expirationTtl: ATTEMPT_TTL_SECONDS });
   return {
@@ -402,8 +412,8 @@ export async function claimAttempt(
 // ─── The page's poll and the finish (SETUP_SIGNIN.6, SETUP_CLAIM.6) ─────────────────────
 
 export type PollResult =
-  | { status: "waiting" }
-  | { status: "approved"; phone: string; via: ClaimVia | null; setupId: string }
+  | { status: "waiting"; facts: SetupFacts }
+  | { status: "approved"; phone: string; via: ClaimVia | null; setupId: string; facts: SetupFacts }
   | { status: "expired" };
 
 /**
@@ -415,12 +425,13 @@ export async function pollAttempt(deps: SetupDeps, attemptId: unknown, browserSe
   const attempt = await readAttempt(deps, attemptId);
   if (!attempt || attempt.secretHash !== (await sha256(browserSecret))) return { status: "expired" };
   if (attempt.status === "done") return { status: "expired" };
-  if (attempt.status !== "approved" || !attempt.phone) return { status: "waiting" };
+  const facts = factsOf(attempt);
+  if (attempt.status !== "approved" || !attempt.phone) return { status: "waiting", facts };
   if (take) {
     await writeAttempt(deps, attemptId, { ...attempt, status: "done" });
     await deps.kv.delete(codeKey(attempt.code));
   }
-  return { status: "approved", phone: attempt.phone, via: attempt.via ?? null, setupId: attempt.setupId };
+  return { status: "approved", phone: attempt.phone, via: attempt.via ?? null, setupId: attempt.setupId, facts };
 }
 
 // ─── Routing (SETUP_CLAIM.8) ─────────────────────────────────────────────────────────────
@@ -467,6 +478,14 @@ export async function countWrong(kv: KVNamespace, accountRef: string): Promise<v
   await writeSlidingCounter(kv, key, count + 1, p.windowSeconds);
 }
 
+/** SETUP_KPI.6 — sign-in page click beacons per network address (as SETUP_ID.5's mint limit). */
+export const SETUP_EVENT_POLICY = { name: "setup-event-ip", limit: 60, windowSeconds: 600 };
+
+/** SETUP_KPI.6 — counts one click beacon from this address when allowed. */
+export function takeEvent(kv: KVNamespace, ip: string) {
+  return take(kv, `rate:setup-event:${ip}`, SETUP_EVENT_POLICY);
+}
+
 // ─── KPI (SETUP_KPI.1) ───────────────────────────────────────────────────────────────────
 
 export type SetupStep = "created" | "signin_shown" | "claim_requested" | "claimed" | "claim_refused" | "oauth_completed";
@@ -479,6 +498,102 @@ export function setupKpiLine(step: SetupStep, detail?: string | null): string {
 
 export function logSetup(step: SetupStep, detail?: string | null): void {
   console.log(setupKpiLine(step, detail));
+}
+
+// ─── KPI in GA4 (SETUP_KPI.4-6) ──────────────────────────────────────────────────────────
+
+/**
+ * SETUP_KPI.5 — what a step's GA4 event may say about the setup. `setupId` never leaves the relay: it only seeds the
+ * opaque client id when the website gave no click id.
+ */
+export interface SetupFacts {
+  setupId?: string | null;
+  ref?: string | null;
+  lang?: string | null;
+  /** The app's name as the attempt holds it ("Claude", "ChatGPT", a registered name). */
+  app?: string | null;
+}
+
+function factsOf(attempt: AttemptRecord): SetupFacts {
+  return { setupId: attempt.setupId, ref: attempt.ref ?? null, lang: attempt.lang ?? null, app: attempt.app };
+}
+
+/** SETUP_KPI.5 — the attempt an app names (id or setup code), as facts for GA4; null when unknown. Changes nothing. */
+export async function attemptFacts(deps: SetupDeps, ref: { attempt?: unknown; code?: unknown }): Promise<SetupFacts | null> {
+  const found = await resolveAttempt(deps, ref);
+  return found ? factsOf(found.attempt) : null;
+}
+
+/** SETUP_KPI.5 — the `app` param: claude, chatgpt or other. */
+export function setupAppParam(app: string | null | undefined): "claude" | "chatgpt" | "other" | undefined {
+  if (!app) return undefined;
+  const name = app.trim().toLowerCase();
+  if (name === "claude") return "claude";
+  if (name === "chatgpt") return "chatgpt";
+  return "other";
+}
+
+/** SETUP_KPI.6 — the sign-in page's clicks the relay records (POST /authorize/setup/event), by GA4 event name. */
+export const SETUP_CLICK_EVENTS = ["mcp_setup_install_click", "mcp_setup_open_kaption", "mcp_setup_approve_web_click"] as const;
+export type SetupClickEvent = (typeof SETUP_CLICK_EVENTS)[number];
+export const SETUP_INSTALL_STORES = ["mac", "windows", "chrome", "edge"] as const;
+
+/** SETUP_KPI.4 — the GA4 event for a funnel step: mcp_setup_<step>. */
+export function setupEventName(step: SetupStep): string {
+  return `mcp_setup_${step}`;
+}
+
+/**
+ * SETUP_KPI.4-5 — a step's GA4 params: `via` (redirect/api/desktop/extension/code), `reason` (claim_refused only), the
+ * website's click id, the language and the app. The log line's detail is the via, except for claim_refused (the reason).
+ */
+export function setupEventParams(step: SetupStep, detail: string | null | undefined, facts: SetupFacts, via?: string | null): Ga4Params {
+  const refused = step === "claim_refused";
+  return {
+    setup_ref: normalizeSetupRef(facts.ref) ?? undefined,
+    lang: normalizeLanguage(facts.lang) ?? undefined,
+    app: setupAppParam(facts.app),
+    via: (refused ? via : detail) ?? undefined,
+    reason: refused ? (detail ?? undefined) : undefined,
+  };
+}
+
+/**
+ * SETUP_KPI.5 — GA4's client_id: the website's click id when the setup brought one (so the relay's events sit next to
+ * the website's mcp_connect_click), else an opaque UUID derived from the setup ID with a relay secret (the same for
+ * every step of one setup, unreadable outside the relay), else a random UUID.
+ */
+export async function setupClientId(secret: string | undefined, facts: SetupFacts): Promise<string> {
+  const ref = normalizeSetupRef(facts.ref);
+  if (ref) return ref;
+  if (facts.setupId && secret) return opaqueUuid(secret, facts.setupId);
+  return randomUuid();
+}
+
+export interface SetupReporter {
+  env: Partial<Ga4Env> & { EPHEMERAL_STATE_SECRET?: string };
+  waitUntil?: WaitUntil;
+}
+
+/** SETUP_KPI.4-6 — one GA4 event for the setup (no-op without GA4_MP_API_SECRET). The promise never rejects. */
+export function sendSetupEvent(reporter: SetupReporter, name: string, facts: SetupFacts, params: Ga4Params): Promise<void> | null {
+  if (!ga4Enabled(reporter.env)) return null;
+  const work = (async () => {
+    const clientId = await setupClientId(reporter.env.EPHEMERAL_STATE_SECRET, facts);
+    await sendGa4(reporter.env, clientId, name, params);
+  })().catch(() => undefined);
+  try {
+    reporter.waitUntil?.(work);
+  } catch {
+    // No execution context: the promise still runs.
+  }
+  return work;
+}
+
+/** SETUP_KPI.1, 4 — the step's log line, and (with GA4_MP_API_SECRET set) its mcp_setup_<step> event. */
+export function reportSetup(reporter: SetupReporter, step: SetupStep, detail: string | null | undefined, facts: SetupFacts, via?: string | null): void {
+  logSetup(step, detail);
+  sendSetupEvent(reporter, setupEventName(step), facts, setupEventParams(step, detail, facts, via));
 }
 
 /** The app's name the prompt shows, from where the sign-in returns (the host can't be faked) or its registered name. */

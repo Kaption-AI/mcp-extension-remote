@@ -16,11 +16,13 @@ import { deriveAccountRef, validateJwt } from "./otp";
 import { accountRefsForPhone } from "./phone-alias";
 import { problem } from "./problem";
 import { rateLimitHeaders, tooManyRequests, type LimitStatus } from "./rate-limit";
+import { ga4Enabled } from "./ga4";
 import {
+  attemptFacts,
   claimAttempt,
   countWrong,
-  logSetup,
   lookupAttempt,
+  reportSetup,
   mintSetupId,
   readSetupId,
   setupClaudeUrl,
@@ -33,7 +35,23 @@ import {
   type ClaimVia,
   type SetupDeps,
   type SetupExtras,
+  type SetupFacts,
+  type SetupReporter,
 } from "./setup-id";
+
+/** SETUP_KPI.4 — the GA4 reporter for a Hono request (its waitUntil when there is one). */
+type WithCtx = { env: Env; executionCtx: { waitUntil(promise: Promise<unknown>): void } };
+function reporterFor(c: WithCtx): SetupReporter {
+  let waitUntil: SetupReporter["waitUntil"] = null;
+  try {
+    // Hono's getter throws when the request came without an execution context.
+    const ctx = c.executionCtx;
+    waitUntil = (p) => ctx.waitUntil(p);
+  } catch {
+    waitUntil = null;
+  }
+  return { env: c.env, waitUntil };
+}
 
 export function setupDeps(env: Pick<Env, "OAUTH_KV" | "EPHEMERAL_STATE_SECRET">): SetupDeps {
   return { kv: env.OAUTH_KV, secret: env.EPHEMERAL_STATE_SECRET };
@@ -78,15 +96,16 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
   type Minted =
     | { limited: LimitStatus }
     | { limited?: undefined; info: Awaited<ReturnType<typeof mintSetupId>>; status: LimitStatus; base: string; extras: SetupExtras };
-  async function mint(c: { env: Env; req: { header: (n: string) => string | undefined; url: string } }, via: "redirect" | "api", given: SetupExtras = {}): Promise<Minted> {
+  async function mint(c: WithCtx & { req: { header: (n: string) => string | undefined; url: string } }, via: "redirect" | "api", given: SetupExtras = {}): Promise<Minted> {
     const ip = c.req.header("cf-connecting-ip") || "unknown";
     const limit = await takeMint(c.env.OAUTH_KV, ip);
     if (!limit.allowed) return { limited: limit.status };
     const url = new URL(c.req.url);
     const info = await mintSetupId(c.env.EPHEMERAL_STATE_SECRET, { preview: url.searchParams.get("preview") === "1" });
-    logSetup("created", via);
     // SETUP_ID.7-8 — the website's page language and install click id (query on the link; body or query on the API).
     const extras: SetupExtras = { lang: given.lang ?? url.searchParams.get("lang"), ref: given.ref ?? url.searchParams.get("ref") };
+    // SETUP_KPI.1, 4 — both endpoints lead to claude.ai's Add custom connector.
+    reportSetup(reporterFor(c), "created", via, { setupId: info.id, ref: extras.ref, lang: extras.lang, app: "Claude" });
     return { info, status: limit.status, base: origin(url), extras };
   }
 
@@ -182,9 +201,14 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
     if (limit.remaining <= 0) return tooManyRequests(limit, "Too many setup codes tried. Wait a few minutes.", { headers: APP_CORS });
     const input = await body(c);
     const via = parseVia(input.via);
-    logSetup("claim_requested", via);
+    const reporter = reporterFor(c);
+    // SETUP_KPI.5 — the attempt's click id, language and app for the GA4 events (read only when GA4 is on).
+    const facts: SetupFacts = ga4Enabled(c.env)
+      ? (await attemptFacts(setupDeps(c.env), { attempt: input.attempt, code: input.code }).catch(() => null)) ?? {}
+      : {};
+    reportSetup(reporter, "claim_requested", via, facts);
     const refuse = async (status: number, error: string) => {
-      logSetup("claim_refused", error);
+      reportSetup(reporter, "claim_refused", error, facts, via);
       return c.json({ ok: false, error }, status as 400, APP_CORS);
     };
     // SETUP_CLAIM.2 — the proof: a connect code minted after the WhatsApp handshake, for the JWT's own phone.
@@ -197,7 +221,7 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
       if (result.reason === "setup_expired") await countWrong(c.env.OAUTH_KV, who.accountRef);
       return refuse(result.reason === "setup_taken" ? 409 : result.reason === "phone_mismatch" ? 403 : 400, result.reason);
     }
-    logSetup("claimed", via);
+    reportSetup(reporter, "claimed", via, facts);
     return c.json(result, 200, APP_CORS);
   });
 }

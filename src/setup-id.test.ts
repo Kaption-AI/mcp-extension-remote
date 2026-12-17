@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SignJWT } from "jose";
 
-const state = vi.hoisted(() => ({ env: {} as any, cookies: new Map<string, string>(), logs: [] as string[] }));
+const state = vi.hoisted(() => ({ env: {} as any, cookies: new Map<string, string>(), logs: [] as string[], pending: [] as Promise<unknown>[] }));
 
 vi.mock("./relay-mcp", () => ({
   RelayMCP: {
@@ -16,7 +16,9 @@ vi.mock("./relay-mcp", () => ({
 }));
 vi.mock("./relay-room", () => ({ RelayRoom: class RelayRoom {} }));
 vi.mock("./deployment-chain", () => ({ DeploymentChainDO: class DeploymentChainDO {} }));
-vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ env: state.env }) }));
+vi.mock("@opennextjs/cloudflare", () => ({
+  getCloudflareContext: () => ({ env: state.env, ctx: { waitUntil: (p: Promise<unknown>) => void state.pending.push(p) } }),
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => (state.cookies.has(name) ? { name, value: state.cookies.get(name)! } : undefined),
@@ -30,6 +32,7 @@ import { deriveAccountRef, sealState } from "./otp";
 import { FakeKV } from "./test-support/fake-kv";
 import type { Env } from "./types";
 import {
+  SETUP_EVENT_POLICY,
   SETUP_ID_LENGTH,
   SETUP_MINT_POLICY,
   mintSetupId,
@@ -41,6 +44,7 @@ import { SETUP_COOKIE } from "./setup-signin";
 import { claimLink } from "./setup-id-links";
 import { POST as startPost } from "@/app/authorize/setup/start/route";
 import { POST as pollPost } from "@/app/authorize/setup/poll/route";
+import { POST as eventPost } from "@/app/authorize/setup/event/route";
 
 const ORIGIN = "https://mcp.kaptionai.com";
 const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
@@ -53,6 +57,7 @@ const VERIFIER = "kaption-test-code-verifier-0123456789-abcdefghijklmnop";
 beforeEach(() => {
   state.cookies.clear();
   state.logs = [];
+  state.pending = [];
   vi.restoreAllMocks();
   vi.spyOn(console, "log").mockImplementation((line: unknown) => void state.logs.push(String(line)));
 });
@@ -72,6 +77,7 @@ function createRelay(extra: Partial<Env> = {}) {
   const routes: Record<string, (request: Request) => Promise<Response>> = {
     "/authorize/setup/start": startPost,
     "/authorize/setup/poll": pollPost,
+    "/authorize/setup/event": eventPost,
   };
   const handler = createFetchHandler({
     async fetch(request: Request, oauthEnv: Env) {
@@ -88,7 +94,7 @@ function createRelay(extra: Partial<Env> = {}) {
     const headers = new Headers(init?.headers);
     headers.set("cf-connecting-ip", ip);
     const response = await handler(new Request(path.startsWith("http") ? path : `${ORIGIN}${path}`, { ...init, headers }), env, ctx);
-    await Promise.all(pending.splice(0));
+    await Promise.all([...pending.splice(0), ...state.pending.splice(0)]);
     return response;
   };
   return { kv, env, call, pages };
@@ -133,8 +139,8 @@ async function websiteId(relay: Relay, preview = false): Promise<string> {
 }
 
 /** Claude presses Connect: /authorize names the connector address as `resource`; the sign-in page gets its data. */
-async function openSignIn(relay: Relay, clientId: string, setupId: string | null): Promise<URL> {
-  const resource = setupId ? `${ORIGIN}/mcp?setup=${setupId}` : `${ORIGIN}/mcp`;
+async function openSignIn(relay: Relay, clientId: string, setupId: string | null, extraQuery = ""): Promise<URL> {
+  const resource = setupId ? `${ORIGIN}/mcp?setup=${setupId}${extraQuery}` : `${ORIGIN}/mcp`;
   const params = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
@@ -150,7 +156,13 @@ async function openSignIn(relay: Relay, clientId: string, setupId: string | null
 }
 
 async function startPage(relay: Relay, page: URL) {
-  const response = await relay.call("/authorize/setup/start", json({ setup: page.searchParams.get("_setup"), oauthReqInfo: page.searchParams.get("_oauthReqInfo") }));
+  // As SetupSignIn.tsx: the click id the relay put on the page (_ref) and the page's language go along (SETUP_KPI.5).
+  const response = await relay.call("/authorize/setup/start", json({
+    setup: page.searchParams.get("_setup"),
+    oauthReqInfo: page.searchParams.get("_oauthReqInfo"),
+    ref: page.searchParams.get("_ref"),
+    lang: page.searchParams.get("lang"),
+  }));
   return { response, body: (await response.json()) as Record<string, any> };
 }
 
@@ -176,9 +188,9 @@ async function tokenFor(relay: Relay, redirectTo: string, clientId: string) {
 }
 
 /** The whole website path, up to an approved and finished sign-in for `phone`. */
-async function connectThroughSetup(relay: Relay, setupId: string, phone: string, code: string) {
+async function connectThroughSetup(relay: Relay, setupId: string, phone: string, code: string, extraQuery = "") {
   const clientId = await registerClaude(relay);
-  const page = await openSignIn(relay, clientId, setupId);
+  const page = await openSignIn(relay, clientId, setupId, extraQuery);
   const started = await startPage(relay, page);
   expect(started.response.status).toBe(200);
   const claimed = await claim(relay, phone, { attempt: started.body.attempt, connectCode: await connectCode(relay, phone, code), via: "desktop" });
@@ -482,5 +494,181 @@ describe("mcp-connect-flow.SETUP_KPI.1 log lines", () => {
       expect(line).not.toContain(started.body.code.replace("-", ""));
     }
     expect(setupKpiLine("claim_refused", "setup_taken <x>")).toBe("[setup] claim_refused setup_takenx");
+  });
+});
+
+// ─── SETUP_KPI.4-6 the funnel in GA4 ─────────────────────────────────────────────────────
+
+/** The website's click id (mcp_connect_click's setup_ref), as kaptionai.com appends it to /setup/claude. */
+const REF = "0b7e5c1a-3f2d-4c8e-9a1b-2c3d4e5f6a7b";
+const MP_SECRET = "mp-api-secret-test";
+
+type Ga4Hit = { url: URL; body: { client_id: string; events: { name: string; params: Record<string, unknown> }[] } };
+
+/** Intercepts GA4 Measurement Protocol requests (everything else goes to the real fetch). */
+function captureGa4(options: { fail?: boolean } = {}) {
+  const hits: Ga4Hit[] = [];
+  const raw: string[] = [];
+  const original = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any, init?: any) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.hostname !== "www.google-analytics.com") return original(input, init);
+    raw.push(`${url.href}\n${String(init?.body)}`);
+    hits.push({ url, body: JSON.parse(String(init?.body)) });
+    if (options.fail) throw new Error("GA4 unreachable");
+    return new Response(null, { status: 204 });
+  });
+  return { hits, raw, names: () => hits.map((hit) => hit.body.events[0].name) };
+}
+
+/** A setup ID from the website's link with its query (?ref=…&lang=…). */
+async function websiteIdWith(relay: Relay, query: string): Promise<string> {
+  const response = await relay.call(`/setup/claude${query}`);
+  expect(response.status).toBe(302);
+  const address = new URL(new URL(response.headers.get("Location")!).searchParams.get("connectorUrl")!);
+  return address.searchParams.get("setup")!;
+}
+
+/** The page's navigator.sendBeacon (a JSON Blob, or text). */
+function beacon(relay: Relay, body: Record<string, unknown>, contentType = "application/json", ip?: string) {
+  return relay.call("/authorize/setup/event", { method: "POST", headers: { "Content-Type": contentType }, body: JSON.stringify(body) }, ip);
+}
+
+/** mcp-connect-flow.SETUP_KPI.5 — none of these ever reaches GA4. */
+function expectNothingSensitive(raw: string[], secrets: string[]) {
+  const sent = raw.join("\n");
+  for (const secret of secrets.filter(Boolean)) expect(sent).not.toContain(secret);
+}
+
+describe("mcp-connect-flow.SETUP_KPI.4-6 the setup funnel in GA4", () => {
+  it("mcp-connect-flow.SETUP_KPI.4 without GA4_MP_API_SECRET nothing is sent; the log lines stay", async () => {
+    const ga = captureGa4();
+    const relay = createRelay({ MCP_SETUP_ID: "on" });
+    const id = await websiteIdWith(relay, `?lang=pt&ref=${REF}`);
+    const { started, done } = await connectThroughSetup(relay, id, PHONE, "ABCD2345", `&lang=pt&ref=${REF}`);
+    expect(done.body.status).toBe("done");
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt: started.body.attempt })).status).toBe(204);
+    expect(ga.hits).toEqual([]);
+    expect(state.logs.filter((line) => line.startsWith("[setup]"))).toHaveLength(5);
+  });
+
+  it("mcp-connect-flow.SETUP_KPI.4-5 each step is sent as mcp_setup_<step> with via, the website's ref, lang and app; client_id is the ref", async () => {
+    const ga = captureGa4();
+    const relay = createRelay({ MCP_SETUP_ID: "on", GA4_MP_API_SECRET: MP_SECRET });
+    const id = await websiteIdWith(relay, `?lang=pt&ref=${REF}`);
+    const { started, done } = await connectThroughSetup(relay, id, PHONE, "ABCD2345", `&lang=pt&ref=${REF}`);
+    expect(done.body.status).toBe("done");
+    expect(ga.names()).toEqual([
+      "mcp_setup_created",
+      "mcp_setup_signin_shown",
+      "mcp_setup_claim_requested",
+      "mcp_setup_claimed",
+      "mcp_setup_oauth_completed",
+    ]);
+    for (const hit of ga.hits) {
+      expect(hit.url.origin + hit.url.pathname).toBe("https://www.google-analytics.com/mp/collect");
+      expect(hit.url.searchParams.get("measurement_id")).toBe("G-48T4DRM70E");
+      expect(hit.url.searchParams.get("api_secret")).toBe(MP_SECRET);
+      expect(hit.body.client_id).toBe(REF);
+      expect(hit.body.events).toHaveLength(1);
+    }
+    const common = { setup_ref: REF, lang: "pt", app: "claude", engagement_time_msec: 1 };
+    expect(ga.hits.map((hit) => hit.body.events[0].params)).toEqual([
+      { ...common, via: "redirect" },
+      { ...common },
+      { ...common, via: "desktop" },
+      { ...common, via: "desktop" },
+      { ...common, via: "desktop" },
+    ]);
+    // The log lines are unchanged (SETUP_KPI.1).
+    expect(state.logs.filter((line) => line.startsWith("[setup]"))).toEqual([
+      "[setup] created redirect",
+      "[setup] signin_shown",
+      "[setup] claim_requested desktop",
+      "[setup] claimed desktop",
+      "[setup] oauth_completed desktop",
+    ]);
+    expectNothingSensitive(ga.raw, [id, PHONE, started.body.attempt, started.body.code, started.body.code.replace("-", ""), "ABCD2345", "198.51.100.7"]);
+  });
+
+  it("mcp-connect-flow.SETUP_KPI.4-5 a refused claim is mcp_setup_claim_refused with its reason; no ref → one opaque UUID per setup ID", async () => {
+    const ga = captureGa4();
+    const relay = createRelay({ MCP_SETUP_ID: "on", GA4_MP_API_SECRET: MP_SECRET });
+    const id = await websiteId(relay);
+    const clientId = await registerClaude(relay);
+    const page = await openSignIn(relay, clientId, id);
+    const started = await startPage(relay, page);
+    const refused = await claim(relay, PHONE, { code: started.body.code, connectCode: "WXYZ2345", via: "code" });
+    expect(refused.response.status).toBe(400);
+    expect(ga.names()).toEqual(["mcp_setup_created", "mcp_setup_signin_shown", "mcp_setup_claim_requested", "mcp_setup_claim_refused"]);
+    expect(ga.hits[3].body.events[0].params).toEqual({ app: "claude", via: "code", reason: "connect_code_expired", engagement_time_msec: 1 });
+    const ids = new Set(ga.hits.map((hit) => hit.body.client_id));
+    expect(ids.size).toBe(1);
+    const [only] = [...ids];
+    expect(only).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    // Another setup ID gets another client id.
+    const ga2Start = ga.hits.length;
+    await websiteId(relay);
+    expect(ga.hits[ga2Start].body.client_id).not.toBe(only);
+    expectNothingSensitive(ga.raw, [id, PHONE, started.body.attempt, started.body.code, started.body.code.replace("-", ""), "198.51.100.7"]);
+  });
+
+  it("mcp-connect-flow.SETUP_KPI.4 GA4 failing changes no answer", async () => {
+    captureGa4({ fail: true });
+    const relay = createRelay({ MCP_SETUP_ID: "on", GA4_MP_API_SECRET: MP_SECRET });
+    const id = await websiteIdWith(relay, `?ref=${REF}`);
+    const { started, claimed, done } = await connectThroughSetup(relay, id, PHONE, "ABCD2345", `&ref=${REF}`);
+    expect(started.response.status).toBe(200);
+    expect(claimed.response.status).toBe(200);
+    expect(done.body.status).toBe("done");
+  });
+
+  it("mcp-connect-flow.SETUP_KPI.6 the page's clicks: only the allowlisted names, only with the attempt's cookie, forwarded with store", async () => {
+    const ga = captureGa4();
+    const relay = createRelay({ MCP_SETUP_ID: "on", GA4_MP_API_SECRET: MP_SECRET });
+    const id = await websiteIdWith(relay, `?lang=es&ref=${REF}`);
+    const clientId = await registerClaude(relay);
+    const page = await openSignIn(relay, clientId, id, `&lang=es&ref=${REF}`);
+    const started = await startPage(relay, page);
+    const attempt = started.body.attempt as string;
+    const before = ga.hits.length;
+
+    for (const name of ["mcp_setup_evil", "page_view", "mcp_setup_claimed", "", 7]) {
+      expect((await beacon(relay, { name, attempt })).status).toBe(400);
+    }
+    expect((await beacon(relay, { name: "mcp_setup_install_click", attempt, store: "playstore" })).status).toBe(400);
+    expect((await beacon(relay, { name: "mcp_setup_install_click", attempt })).status).toBe(400);
+    // An attempt this browser didn't open; no cookie; a forged browser secret.
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt: "x".repeat(24) })).status).toBe(403);
+    const cookie = state.cookies.get(SETUP_COOKIE)!;
+    state.cookies.delete(SETUP_COOKIE);
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt })).status).toBe(403);
+    state.cookies.set(SETUP_COOKIE, `${attempt}.forged-secret`);
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt })).status).toBe(410);
+    state.cookies.set(SETUP_COOKIE, cookie);
+    expect(ga.hits.length).toBe(before);
+
+    expect((await beacon(relay, { name: "mcp_setup_install_click", attempt, store: "mac" })).status).toBe(204);
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt }, "text/plain;charset=UTF-8")).status).toBe(204);
+    expect((await beacon(relay, { name: "mcp_setup_approve_web_click", attempt })).status).toBe(204);
+    const clicks = ga.hits.slice(before);
+    expect(clicks.map((hit) => hit.body.events[0].name)).toEqual(["mcp_setup_install_click", "mcp_setup_open_kaption", "mcp_setup_approve_web_click"]);
+    const common = { setup_ref: REF, lang: "es", app: "claude", engagement_time_msec: 1 };
+    expect(clicks.map((hit) => hit.body.events[0].params)).toEqual([{ ...common, store: "mac" }, common, common]);
+    expect(clicks.every((hit) => hit.body.client_id === REF)).toBe(true);
+    expectNothingSensitive(ga.raw, [id, PHONE, attempt, started.body.code, started.body.code.replace("-", ""), cookie.split(".")[1], "198.51.100.7"]);
+  });
+
+  it("mcp-connect-flow.SETUP_KPI.6 click beacons are limited per network address", async () => {
+    captureGa4();
+    const relay = createRelay({ MCP_SETUP_ID: "on", GA4_MP_API_SECRET: MP_SECRET });
+    const clientId = await registerClaude(relay);
+    const page = await openSignIn(relay, clientId, await websiteId(relay));
+    const attempt = (await startPage(relay, page)).body.attempt as string;
+    for (let i = 0; i < SETUP_EVENT_POLICY.limit; i++) {
+      expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt })).status).toBe(204);
+    }
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt })).status).toBe(429);
+    expect((await beacon(relay, { name: "mcp_setup_open_kaption", attempt }, "application/json", "203.0.113.9")).status).toBe(204);
   });
 });
