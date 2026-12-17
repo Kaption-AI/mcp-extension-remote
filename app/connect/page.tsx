@@ -5,15 +5,17 @@
  * fragment (#c=…, never sent to a server by the browser), is remembered on this browser for Kaption's sign-in page,
  * and the page shows the one thing left to do: add the connector in the app. Nothing here signs anyone in.
  *
- * mcp-connect-flow.CLAUDE.1-3, CHATGPT.2 — with go=1 (made only by Kaption's MCP_CONNECT_FLOW_V2) the page was opened on
- * the click, before the code existed: it waits for the code to arrive in the fragment, remembers it, and replaces itself
- * with claude.ai's Add custom connector filled in, or ChatGPT's connector settings. Without go=1 nothing changes.
+ * mcp-connect-flow.CLAUDE.1-3, CHATGPT.2, 4 — with go=1 (made only by Kaption's MCP_CONNECT_FLOW_V2) the page was opened
+ * on the click, before the code existed: it waits for the code to arrive in the fragment and remembers it. For Claude it
+ * then replaces itself with claude.ai's Add custom connector filled in; for ChatGPT, which has no such form, it stays and
+ * shows the address and ChatGPT's steps (ChatgptSteps). Without go=1 nothing changes.
  */
 import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, type GoApp } from "@/src/connect-flow-v2";
+import { CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, type GoApp } from "@/src/connect-flow-v2";
+import ChatgptSteps from "./ChatgptSteps";
 
 const APPS = {
   claude: {
@@ -24,7 +26,8 @@ const APPS = {
   chatgpt: {
     name: "ChatGPT",
     open: "https://chatgpt.com/#settings/Connectors",
-    steps: ["connect.chatgpt_step1", "connect.chatgpt_step2", "connect.chatgpt_step3"],
+    // mcp-connect-flow.CHATGPT.5 — the same five steps as the go=1 page.
+    steps: CHATGPT_STEP_KEYS,
   },
 } as const;
 
@@ -92,8 +95,8 @@ export default function ConnectPage() {
   }, []);
 
   /**
-   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, KPI.2, CLAUDE.7, SAFETY.1-2 — tell Kaption's tab the page opened, wait for #c=… (set
-   * by Kaption once its code is ready), remember it, drop the opener and leave for the app.
+   * mcp-connect-flow.CLAUDE.2-3, CHATGPT.2, 4, 8, KPI.2, CLAUDE.7, SAFETY.1-2 — tell Kaption's tab the page opened, wait for
+   * #c=… (set by Kaption once its code is ready), remember it, drop the opener, then leave for Claude or stay for ChatGPT.
    */
   function goFlow(going: GoApp, start: URL): () => void {
     try {
@@ -113,7 +116,8 @@ export default function ConnectPage() {
       void fetch("/connect/remember", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, v2: true }),
+        // CHATGPT.8 — the app (an enum) lets the relay's remember line tell Claude's page from ChatGPT's.
+        body: JSON.stringify({ code, v2: true, app: going }),
       })
         .then(async (res) => {
           const data = (await res.json()) as { masked?: string; error?: string; errorKey?: string; errorParams?: Record<string, string> };
@@ -122,7 +126,7 @@ export default function ConnectPage() {
             setMasked(data.masked);
             setServer(address);
             setState("ready");
-            // CHATGPT.1 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
+            // CHATGPT.1, 4 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
             if (going === "chatgpt") {
               try {
                 void navigator.clipboard?.writeText(address).catch(() => undefined);
@@ -132,7 +136,8 @@ export default function ConnectPage() {
             try {
               window.opener = null;
             } catch {}
-            window.location.replace(goDestination(going, start.origin, data.masked));
+            // CLAUDE.3 leaves for claude.ai; CHATGPT.4 stays (state ready) and shows the steps.
+            if (goLeaves(going)) window.location.replace(goDestination(going, start.origin, data.masked));
           } else {
             done = false;
             setPasteOpen(true);
@@ -167,6 +172,8 @@ export default function ConnectPage() {
 
   const other = appId === "other";
   const app = other ? null : APPS[appId];
+  // mcp-connect-flow.CHATGPT.4 — ChatGPT's go=1 page, code remembered: it stays here with the steps.
+  const chatgptSteps = go === "chatgpt" && state === "ready";
   const errorText = translateError(t, { errorKey: error.key, errorParams: error.params, error: error.text }, "connect.expired");
 
   const copy = async () => {
@@ -182,16 +189,19 @@ export default function ConnectPage() {
   return (
     <div className="flex items-center justify-center min-h-screen p-5">
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-8 max-w-[440px] w-full" data-testid="connect-page">
-        <h1 className="text-xl mb-2 text-neutral-50">{app ? t("connect.title", { app: app.name }) : t("connect.other_title")}</h1>
+        <h1 className="text-xl mb-2 text-neutral-50">
+          {chatgptSteps ? t("connect.chatgpt_title") : app ? t("connect.title", { app: app.name }) : t("connect.other_title")}
+        </h1>
         {state === "working" && (
           <p className="text-sm text-neutral-400" data-testid={go ? "connect-go-working" : undefined}>
             {go ? t("connect.go_working", { app: APPS[go].name }) : t("connect.working")}
           </p>
         )}
-        {go && state === "ready" && (
+        {go && state === "ready" && goLeaves(go) && (
           <p className="text-sm text-neutral-400" data-testid="connect-go-opening">{t("connect.go_opening", { app: APPS[go].name })}</p>
         )}
         {state === "failed" && <p className="text-sm text-red-400" role="alert">{errorText}</p>}
+        {chatgptSteps && <ChatgptSteps address={server} openUrl={goDestination("chatgpt", new URL(server).origin, masked)} />}
         {go && pasteOpen && state !== "ready" && (
           <form
             className="mt-5"

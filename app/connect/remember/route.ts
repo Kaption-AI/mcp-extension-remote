@@ -19,7 +19,7 @@ import type { Env } from "@/src/types";
 import { errorBody, jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
 import { rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
-import { CONNECT_V2_COOKIE, CONNECT_V2_COOKIE_MAX_AGE } from "@/src/connect-flow-v2";
+import { CONNECT_V2_COOKIE, CONNECT_V2_COOKIE_MAX_AGE, rememberLogLine } from "@/src/connect-flow-v2";
 
 export async function POST(request: Request): Promise<Response> {
   if (!request.headers.get("content-type")?.includes("application/json")) {
@@ -33,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
     const message = "Too many tries. Wait a few minutes and try again.";
     return tooManyRequests(limit, message, { extra: errorBody(message) });
   }
-  let body: { code?: unknown; v2?: unknown } = {};
+  let body: { code?: unknown; v2?: unknown; app?: unknown } = {};
   try {
     body = await request.json();
   } catch {
@@ -60,7 +60,7 @@ export async function POST(request: Request): Promise<Response> {
   // mcp-connect-flow.FLAG.3, KPI.4 — a go=1 page (Kaption's MCP_CONNECT_FLOW_V2): this browser gets the v2 sign-in.
   if (body.v2 === true) {
     jar.set(CONNECT_V2_COOKIE, "1", { httpOnly: true, secure: true, sameSite: "lax", path: "/authorize", maxAge: CONNECT_V2_COOKIE_MAX_AGE });
-    console.log("[connect_v2] remember ok");
+    console.log(rememberLogLine(body.app));
   }
   return withHeaders(Response.json({ masked: maskPhone(phone) }), rateLimitHeaders(limit));
 }

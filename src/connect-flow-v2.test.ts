@@ -8,8 +8,11 @@ import path from "path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import SignIn from "../app/authorize/SignIn";
+import ChatgptSteps from "../app/connect/ChatgptSteps";
+import { LANGUAGES, resources } from "../app/i18n";
 import {
   CHATGPT_CONNECTORS_URL,
+  CHATGPT_STEP_KEYS,
   CONNECT_V2_COOKIE,
   GO_PASTE_AFTER_MS,
   GO_WAIT_MS,
@@ -17,7 +20,9 @@ import {
   claudePrefillUrl,
   goApp,
   goDestination,
+  goLeaves,
   pasteHintKey,
+  rememberLogLine,
   signInV2,
 } from "./connect-flow-v2";
 
@@ -164,4 +169,92 @@ describe("mcp-connect-flow.SIGNIN the sign-in screens", () => {
     expect(text(pasted)).not.toContain("Continue");
     expect(pasted).not.toContain("signin-use-number");
   });
+});
+
+describe("mcp-connect-flow.CHATGPT.4-8 ChatGPT's go=1 page stays and shows the steps", () => {
+  const page = readFileSync(path.resolve(__dirname, "../app/connect/page.tsx"), "utf8");
+  const goFlowSrc = page.slice(page.indexOf("function goFlow"));
+  const address = `${ORIGIN}/mcp?account=0123`;
+  const en = resources.en;
+  const html = renderToStaticMarkup(createElement(ChatgptSteps, { address, openUrl: goDestination("chatgpt", ORIGIN, "+1 ••• 0123") }));
+  const decode = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const shown = decode(text(html));
+
+  it("mcp-connect-flow.CLAUDE.3, CHATGPT.4 only Claude's go=1 page leaves by itself; ChatGPT's stays", () => {
+    expect(goLeaves("claude")).toBe(true);
+    expect(goLeaves("chatgpt")).toBe(false);
+    // The only navigation away is gated by goLeaves, after the opener is dropped (SAFETY.1).
+    expect(goFlowSrc.match(/window\.location\.replace\(/g)).toHaveLength(1);
+    expect(goFlowSrc).toContain("if (goLeaves(going)) window.location.replace(goDestination(going, start.origin, data.masked));");
+    expect(goFlowSrc.indexOf("window.opener = null")).toBeLessThan(goFlowSrc.indexOf("if (goLeaves(going))"));
+    // CHATGPT.4 — the page still tries the silent copy, and shows the steps once the code is remembered.
+    expect(goFlowSrc).toContain("navigator.clipboard?.writeText(address)");
+    expect(page).toContain('const chatgptSteps = go === "chatgpt" && state === "ready";');
+    expect(page).toContain("{chatgptSteps && <ChatgptSteps");
+    expect(page).toContain('chatgptSteps ? t("connect.chatgpt_title")');
+    // "Opening ChatGPT…" would be untrue: only a page that leaves says it.
+    expect(page).toContain('go && state === "ready" && goLeaves(go) &&');
+  });
+
+  it("mcp-connect-flow.CHATGPT.4 the title, the intro and the address with Copy address", () => {
+    expect(en["connect.chatgpt_title"]).toBe("Add Kaption to ChatGPT");
+    expect(shown).toContain(en["connect.chatgpt_intro"]);
+    expect(html).toContain(`value="${address.replace(/&/g, "&amp;")}"`);
+    expect(html).toMatch(/data-testid="connect-chatgpt-copy"[^>]*>Copy address</);
+    expect(en["connect.chatgpt_copied"]).toBe("Copied!");
+  });
+
+  it("mcp-connect-flow.CHATGPT.5 five numbered steps, Developer mode first, the same on the plain app=chatgpt page", () => {
+    expect(CHATGPT_STEP_KEYS).toHaveLength(5);
+    const items = [...html.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => decode(m[1]));
+    expect(items).toEqual(CHATGPT_STEP_KEYS.map((key) => en[key]));
+    expect(items[0]).toContain("Developer mode");
+    expect(items[1]).toContain("Create");
+    expect(items[2]).toContain("OAuth");
+    expect(items[3]).toContain("I trust this application");
+    expect(items[4]).toContain("+ → More → Developer mode");
+    expect(html).toMatch(/<ol[^>]*data-testid="connect-chatgpt-step-list"/);
+    expect(page).toContain("steps: CHATGPT_STEP_KEYS,");
+    // The old three steps are gone.
+    expect(Object.keys(en).filter((k) => k.startsWith("connect.chatgpt_step")).sort()).toEqual([...CHATGPT_STEP_KEYS].sort());
+  });
+
+  it("mcp-connect-flow.CHATGPT.6 Open ChatGPT settings opens the connector settings in a new tab", () => {
+    expect(html).toMatch(
+      new RegExp(`<a href="${CHATGPT_CONNECTORS_URL.replace(/[.#/]/g, "\\$&")}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-open"[^>]*>Open ChatGPT settings</a>`),
+    );
+  });
+
+  it("mcp-connect-flow.CHATGPT.7 Use Claude instead: claude.ai's one-click form with the same address", () => {
+    expect(shown).toContain(en["connect.chatgpt_help"]);
+    const claude = claudePrefillUrl(address).replace(/&/g, "&amp;");
+    expect(html).toContain(`<a href="${claude}" target="_blank" rel="noopener noreferrer" data-testid="connect-chatgpt-use-claude"`);
+    expect(html).toMatch(/data-testid="connect-chatgpt-use-claude"[^>]*>Use Claude instead</);
+  });
+
+  it("mcp-connect-flow.CHATGPT.8, KPI.4 the remember line names the app, never more", () => {
+    expect(goFlowSrc).toContain("JSON.stringify({ code, v2: true, app: going })");
+    expect(rememberLogLine("chatgpt")).toBe("[connect_v2] remember ok app=chatgpt");
+    expect(rememberLogLine("claude")).toBe("[connect_v2] remember ok app=claude");
+    expect(rememberLogLine("+15551230123")).toBe("[connect_v2] remember ok");
+    expect(rememberLogLine(undefined)).toBe("[connect_v2] remember ok");
+  });
+
+  it.each(LANGUAGES.map((l) => l.code).filter((c) => c !== "en"))(
+    "mcp-relay-i18n — %s translates the ChatGPT page and keeps the product names",
+    (code) => {
+      const dict = resources[code];
+      const keys = Object.keys(en).filter((k) => k.startsWith("connect.chatgpt_"));
+      expect(keys).toHaveLength(12);
+      for (const key of keys.filter((k) => k !== "connect.chatgpt_copied")) expect(dict[key], `${code} ${key}`).not.toBe(en[key]);
+      expect(dict["connect.chatgpt_title"]).toContain("Kaption");
+      expect(dict["connect.chatgpt_title"]).toContain("ChatGPT");
+      expect(dict["connect.chatgpt_step1"]).toContain("Developer mode");
+      expect(dict["connect.chatgpt_step3"]).toContain("Kaption");
+      expect(dict["connect.chatgpt_step3"]).toContain("MCP");
+      expect(dict["connect.chatgpt_step3"]).toContain("OAuth");
+      expect(dict["connect.chatgpt_step4"]).toContain("I trust this application");
+      expect(dict["connect.chatgpt_use_claude"]).toContain("Claude");
+    },
+  );
 });
