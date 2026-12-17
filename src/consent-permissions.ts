@@ -68,27 +68,47 @@ export function trialDaysLeft(plan: ConsentPlan, now = Date.now()): number | nul
   return Math.max(1, Math.ceil((plan.trialUntil - now) / 86_400_000));
 }
 
+/** What the account's extension said about per-assistant permissions. */
+export interface PermissionFeatures {
+  /** FLAG.1 — features.connection_permissions true (MCP_CONNECTION_PERMISSIONS on). */
+  on: boolean;
+  /** V2.4 — features.permissions_v2 true too (MCP_PERMISSIONS_V2 on): masking off by default. */
+  v2: boolean;
+}
+
 /**
- * mcp-connection-permissions.FLAG.1, RELAY.7 — the account's extension said features.connection_permissions true
- * (MCP_CONNECTION_PERMISSIONS on). False when no extension is connected or an older one said nothing.
+ * mcp-connection-permissions.FLAG.1, RELAY.7, V2.4 — the features the account's extension reported when it signed in
+ * (or last changed them), read from its relay room like every other per-account feature. Both false when no extension
+ * is connected or an older one said nothing; v2 only counts with the feature on.
  */
-export async function permissionsOnFor(env: Pick<Env, "RELAY_ROOM" | "OAUTH_KV">, accountRef: string): Promise<boolean> {
+export async function permissionFeaturesFor(env: Pick<Env, "RELAY_ROOM" | "OAUTH_KV">, accountRef: string): Promise<PermissionFeatures> {
   try {
-    const room = (ref: string) => env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(ref)) as unknown as { manageFeatures(): Promise<{ connection_permissions?: boolean } | null> };
+    type Features = { connection_permissions?: boolean; permissions_v2?: boolean };
+    const room = (ref: string) => env.RELAY_ROOM.get(env.RELAY_ROOM.idFromName(ref)) as unknown as { manageFeatures(): Promise<Features | null> };
     let features = await room(accountRef).manageFeatures();
     if (!features) {
       const alias = await aliasedRoom(env.OAUTH_KV, accountRef).catch(() => null);
       if (alias) features = await room(alias).manageFeatures();
     }
-    return features?.connection_permissions === true;
+    const on = features?.connection_permissions === true;
+    return { on, v2: on && features?.permissions_v2 === true };
   } catch {
-    return false;
+    return { on: false, v2: false };
   }
 }
 
 /**
+ * mcp-connection-permissions.FLAG.1, RELAY.7 — the account's extension said features.connection_permissions true
+ * (MCP_CONNECTION_PERMISSIONS on). False when no extension is connected or an older one said nothing.
+ */
+export async function permissionsOnFor(env: Pick<Env, "RELAY_ROOM" | "OAUTH_KV">, accountRef: string): Promise<boolean> {
+  return (await permissionFeaturesFor(env, accountRef)).on;
+}
+
+/**
  * RELAY.2-3 — the grant metadata for the posted choice, decided by the account's plan; nothing when the plan is unknown
- * or the account's extension doesn't have the feature on (the connection keeps today's access).
+ * or the account's extension doesn't have the feature on (the connection keeps today's access). V2.4-2 — with v2, a
+ * choice posted without masking stores masking off.
  */
 export async function consentMetadataFor(
   env: Pick<Env, "INTERNAL_API_BASE_URL" | "INTERNAL_API_KEY" | "RELAY_ROOM" | "OAUTH_KV">,
@@ -99,9 +119,10 @@ export async function consentMetadataFor(
 ): Promise<Record<string, unknown>> {
   const v = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   if (v.permissions === undefined && v.hideLists === undefined) return {};
-  if (!(await permissionsOnFor(env, accountRef))) return {};
+  const features = await permissionFeaturesFor(env, accountRef);
+  if (!features.on) return {};
   const plan = await consentPlan(env, phone, fetchImpl);
-  return consentMetadata(plan.business, body);
+  return consentMetadata(plan.business, body, features.v2);
 }
 
 /**

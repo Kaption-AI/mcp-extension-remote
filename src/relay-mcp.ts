@@ -224,6 +224,8 @@ export class RelayMCP extends McpAgent<Env> {
     this.syncSendLimits(sendLimitsVisible([features]));
     // mcp-connection-permissions.RELAY.5, FLAG.1 — the double-check only while this account's extension has the feature.
     this.permissionsOn = features?.connection_permissions === true;
+    // mcp-connection-permissions.V2.4-2 — with MCP_PERMISSIONS_V2 on too, a stored choice without masking reads as off.
+    this.permissionsV2 = this.permissionsOn && features?.permissions_v2 === true;
     const connected = typeof this.server.isConnected === "function" && this.server.isConnected();
     if (resourcesChanged(this.manageVisible, next) && connected) notifyResourcesAndPromptsChanged(this.server.server);
     this.manageVisible = next;
@@ -973,6 +975,8 @@ export class RelayMCP extends McpAgent<Env> {
 
   /** mcp-connection-permissions.FLAG.1 — this account's extension said features.connection_permissions true. */
   private permissionsOn = false;
+  /** mcp-connection-permissions.V2.4 — and features.permissions_v2 true (MCP_PERMISSIONS_V2 on). */
+  private permissionsV2 = false;
 
   /** The stamp read last, and when (a change applies within STAMP_TTL_MS; RELAY.6). */
   private stampCache: { at: number; stamp: ConnectionStamp | null } | null = null;
@@ -988,7 +992,7 @@ export class RelayMCP extends McpAgent<Env> {
     if (this.stampCache && now - this.stampCache.at < STAMP_TTL_MS) return this.stampCache.stamp;
     let stamp: ConnectionStamp | null;
     try {
-      stamp = await readConnectionStamp(this.env.OAUTH_KV, accountRef, grantId);
+      stamp = await readConnectionStamp(this.env.OAUTH_KV, accountRef, grantId, this.permissionsV2);
     } catch {
       stamp = { id: grantId };
     }

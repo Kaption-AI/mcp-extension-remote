@@ -8,6 +8,8 @@
  *   and "Change". Opened: the level as a segmented control (one line for the selected level), which chats (everything
  *   except hidden, or only these Lists) and masking; defaults RULE.6. unknown applies only if the number turns out to
  *   be on Business or its trial.
+ *   mcp-connection-permissions.V2.4-1 — with permissionsV2 (MCP_PERMISSIONS_V2), masking starts off, so the summary
+ *   says "IDs hidden" only once the owner turns it on.
  * - free (Free and Pro): a "Hide chats from assistants" row whose "Choose" opens the Lists, and one "Advanced
  *   permissions · Business" row with the 7-day trial link, which never blocks Connect.
  */
@@ -32,6 +34,11 @@ export const BUSINESS_PLANS_URL = "https://kaptionai.com/pricing?plan=business";
 
 const LEVELS: ConsentLevel[] = ["read", "organize", "full"];
 
+/** mcp-connection-permissions.RULE.6, V2.4-1 — the masking choice the page starts with: on, or off with v2. */
+export function startingMasking(permissionsV2 = false): boolean {
+  return !permissionsV2;
+}
+
 /** The body fields the sign-in routes read (mcp-connection-permissions.RELAY.2-3). */
 export function consentBody(variant: ConsentVariant, level: ConsentLevel, masking: boolean, only: boolean, lists: string[], hide: string[]): ConsentChoice {
   if (variant === "free") return hide.length ? { hideLists: hide } : {};
@@ -43,6 +50,7 @@ export default function ConsentPermissions({
   lists,
   trialDays,
   trialUsed,
+  permissionsV2 = false,
   onChange,
 }: {
   variant: ConsentVariant;
@@ -51,12 +59,14 @@ export default function ConsentPermissions({
   /** Kept for the page's props; the badge's days left says it on this screen. */
   trialEnds?: string | null;
   trialUsed: boolean;
+  /** mcp-connection-permissions.V2.4-1 — MCP_PERMISSIONS_V2 on for the account; false: today's page, unchanged. */
+  permissionsV2?: boolean;
   onChange: (choice: ConsentChoice) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState<ConsentLevel>("organize");
-  const [masking, setMasking] = useState(true);
+  const [masking, setMasking] = useState(() => startingMasking(permissionsV2));
   const [only, setOnly] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);

@@ -60,6 +60,7 @@ import {
 } from "./usage";
 import { RelayMCP } from "./relay-mcp";
 import { connectionStamp, parsePermissions, setOverride } from "./connection-permissions";
+import { permissionFeaturesFor } from "./consent-permissions";
 import { RelayRoom, ROOM_ACCOUNT_HEADER } from "./relay-room";
 import { DeploymentChainDO } from "./deployment-chain";
 import {
@@ -547,7 +548,15 @@ outerApp.put("/ext/connections/:grantId/permissions", async (c) => {
   let body: unknown = null;
   try { body = await c.req.json(); } catch { body = null; }
   const clear = !!body && typeof body === "object" && (body as { clear?: unknown }).clear === true;
-  const choice = clear ? null : parsePermissions(body);
+  // mcp-connection-permissions.V2.4-2 — a choice without masking reads as off when the account has v2 on (asked only then).
+  const maskingMissing = !clear && !!body && typeof body === "object" && typeof (body as { masking?: unknown }).masking !== "boolean";
+  let v2 = false;
+  if (maskingMissing) {
+    for (const userId of userIds) {
+      if ((await permissionFeaturesFor(c.env, userId)).v2) { v2 = true; break; }
+    }
+  }
+  const choice = clear ? null : parsePermissions(body, v2);
   if (!clear && !choice) {
     return problem({ status: 400, code: "invalid_permissions", detail: "Expected {level, masking} or {clear: true}", headers: CONNECTIONS_CORS, extra: { error: "Invalid permissions" } });
   }
