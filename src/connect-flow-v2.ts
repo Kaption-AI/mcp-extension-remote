@@ -1,8 +1,11 @@
 /**
  * mcp-connect-flow (Kaption's features/mcp/mcp-connect-flow.feature.yaml) — the relay's half of MCP Connect Flow v2.
  *
- *   CLAUDE.3, CHATGPT.2  /connect?go=1 remembers the code, then replaces itself with the app: claude.ai's Add custom
- *                        connector filled in, or ChatGPT's connector settings (its address was copied by Kaption).
+ *   CLAUDE.3             /connect?go=1&app=claude remembers the code, then replaces itself with claude.ai's Add custom
+ *                        connector filled in.
+ *   CHATGPT.8-13         /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
+ *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and a
+ *                        plain-text hint.
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
  *   SIGNIN.1-4           What the sign-in page shows in v2.
@@ -23,13 +26,31 @@ export function claudePrefillUrl(address: string): string {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kaption&connectorUrl=${encodeURIComponent(address)}`;
 }
 
-/** CHATGPT.2 — ChatGPT's connector settings; its New connector form stays as ChatGPT draws it. */
-export const CHATGPT_CONNECTORS_URL = "https://chatgpt.com/#settings/Connectors";
+/**
+ * CHATGPT.10 — ChatGPT's Plugins page (opened in a new tab), where + → Add custom MCP server lives since ChatGPT dropped
+ * Developer mode (~Oct 2026; web only, paid plans). Its form stays as ChatGPT draws it.
+ */
+export const CHATGPT_PLUGINS_URL = "https://chatgpt.com/plugins";
 
-/** CLAUDE.3, CHATGPT.2 — where a go=1 page goes once the code is remembered (the number's own address, CLOUD_RELAY.19). */
+/** CLAUDE.3, CHATGPT.10 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */
 export function goDestination(app: GoApp, origin: string, masked: string | null | undefined): string {
-  return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_CONNECTORS_URL;
+  return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_PLUGINS_URL;
 }
+
+/**
+ * CLAUDE.3, CHATGPT.8 — whether a go=1 page leaves for the app by itself once the code is remembered. Only Claude's:
+ * claude.ai takes the address in its link, while ChatGPT has no such form, so its page stays and shows the steps.
+ */
+export function goLeaves(app: GoApp): boolean {
+  return app === "claude";
+}
+
+/** CHATGPT.9 — ChatGPT's three steps, on the go=1 page and on the plain app=chatgpt page alike. */
+export const CHATGPT_STEP_KEYS = [
+  "connect.chatgpt_step1",
+  "connect.chatgpt_step2",
+  "connect.chatgpt_step3",
+] as const;
 
 /** CLAUDE.1 — the go=1 page's app, or null for any other /connect link (today's page, unchanged). */
 export function goApp(search: string): GoApp | null {
@@ -37,6 +58,14 @@ export function goApp(search: string): GoApp | null {
   if (params.get("go") !== "1") return null;
   const app = params.get("app");
   return app === "claude" || app === "chatgpt" ? app : null;
+}
+
+/**
+ * KPI.4, CHATGPT.12 — the relay's remember line for a go=1 page, with its app when it is one of the two (an enum, never a
+ * code, phone or address); "[connect_v2] remember ok" stays its prefix.
+ */
+export function rememberLogLine(app: unknown): string {
+  return app === "claude" || app === "chatgpt" ? `[connect_v2] remember ok app=${app}` : "[connect_v2] remember ok";
 }
 
 /** KPI.2, SAFETY.1 — the only window told that the page opened. */
