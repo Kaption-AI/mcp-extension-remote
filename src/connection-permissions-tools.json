@@ -277,6 +277,107 @@
         "cancel": {
           "class": "organize",
           "cap": "status_channels"
+        },
+        "set_name": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_description": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_photo": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "promote": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "demote": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "list_join_requests": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "approve_join_requests": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "reject_join_requests": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "deactivate": {
+          "class": "send",
+          "cap": "status_channels"
+        }
+      }
+    },
+    "manage_groups": {
+      "by": "action",
+      "values": {
+        "create": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "add_members": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "remove_members": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "promote": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "demote": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "list_join_requests": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "approve_join_requests": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "reject_join_requests": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_name": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_description": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_photo": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "set_settings": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "get_invite_link": {
+          "class": "read",
+          "cap": "contacts"
+        },
+        "reset_invite_link": {
+          "class": "send",
+          "cap": "status_channels"
+        },
+        "leave": {
+          "class": "send",
+          "cap": "status_channels"
         }
       }
     },

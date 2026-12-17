@@ -76,18 +76,19 @@ describe("Tool registration", () => {
     "list_communities",
     "get_community",
     "get_community_digest",
+    "manage_groups",
     "export_chat",
     "create_tracked_links",
     "list_tracked_links",
     "get_link_clicks",
   ];
 
-  it("exports exactly 50 tools", () => {
-    expect(TOOLS).toHaveLength(50);
+  it("exports exactly 51 tools", () => {
+    expect(TOOLS).toHaveLength(51);
   });
 
   it("keeps local API credentials off the public cloud tool surface", () => {
-    expect(CLOUD_TOOLS).toHaveLength(49);
+    expect(CLOUD_TOOLS).toHaveLength(50);
     expect(CLOUD_TOOLS.map((tool) => tool.name)).not.toContain("get_api_info");
   });
 
