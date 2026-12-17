@@ -150,7 +150,20 @@ const KIND_FIELDS: Record<string, { field: string; values: readonly string[] }> 
   },
   manage_communities: {
     field: "action",
-    values: ["list", "get", "digest", "create", "add_groups", "remove_groups", "announce", "schedule_announcement", "cancel"],
+    values: [
+      "list", "get", "digest", "create", "add_groups", "remove_groups", "announce", "schedule_announcement", "cancel",
+      "set_name", "set_description", "set_photo", "promote", "demote", "list_join_requests", "approve_join_requests",
+      "reject_join_requests", "deactivate",
+    ],
+  },
+  // mcp-group-admin.LEDGER.1 — group admin actions (list_join_requests and get_invite_link are read; others change).
+  manage_groups: {
+    field: "action",
+    values: [
+      "create", "add_members", "remove_members", "promote", "demote", "list_join_requests", "approve_join_requests",
+      "reject_join_requests", "set_name", "set_description", "set_photo", "set_settings", "get_invite_link",
+      "reset_invite_link", "leave",
+    ],
   },
   // chat-export.MCP.4 — the file format of an export_chat call (its 5-credit export class is the extension's).
   export_chat: { field: "format", values: ["html", "csv"] },

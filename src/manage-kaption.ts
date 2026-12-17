@@ -45,6 +45,8 @@ export interface ManageFeatures {
   /** mcp-connection-permissions.FLAG.1, RELAY.5 — MCP_CONNECTION_PERMISSIONS on for this account (the consent page's
    * permissions and the relay's double-check; no tool of its own). */
   connection_permissions?: boolean;
+  /** mcp-group-admin.FLAG.3 — MCP_GROUP_ADMIN on for this account (manage_groups and extended manage_communities). */
+  group_admin?: boolean;
 }
 
 /** mcp-manage-kaption.LIST.2 — which `features` key shows each tool. */
@@ -68,6 +70,8 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
   list_communities: 'channels_communities',
   get_community: 'channels_communities',
   get_community_digest: 'channels_communities',
+  // mcp-group-admin.FLAG.3 — group administration tool (manage_communities is also shown when group_admin is true).
+  manage_groups: 'group_admin',
   export_chat: 'export_chat',
   // kaption-links.MCP.10 — the Kaption Links tools, answered by the extension's account core.
   create_tracked_links: 'kaption_links',
@@ -77,7 +81,7 @@ export const MANAGE_TOOL_FEATURE: Readonly<Record<string, keyof ManageFeatures>>
 
 export const MANAGE_KAPTION_TOOLS: readonly string[] = Object.freeze(Object.keys(MANAGE_TOOL_FEATURE));
 
-const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits', 'connection_permissions'];
+const FEATURE_KEYS: Array<keyof ManageFeatures> = ['manage_kaption', 'business_agent', 'plans', 'scheduled_status', 'channels_communities', 'export_chat', 'reply_to', 'query_incremental', 'kaption_links', 'manage_send_limits', 'connection_permissions', 'group_admin'];
 
 /** Only booleans are kept; anything else (missing, "yes", 1) is unknown, which counts as no. */
 export function readManageFeatures(features: unknown): ManageFeatures {
@@ -100,6 +104,8 @@ export function visibleManageTools(accounts: Array<ManageFeatures | null | undef
     const key = MANAGE_TOOL_FEATURE[name];
     if (accounts.some(a => a?.[key] === true)) visible.add(name);
   }
+  // mcp-group-admin.FLAG.3 — manage_communities is visible when either channels_communities or group_admin is true.
+  if (accounts.some(a => a?.group_admin === true)) visible.add('manage_communities');
   return visible;
 }
 

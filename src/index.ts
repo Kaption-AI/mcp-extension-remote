@@ -34,6 +34,7 @@ import {
   listConnections,
 } from "./connection-lifetime";
 import { UsageLedger, UsageTotals, ledgerFor, totalsNames } from "./usage-ledger";
+import { hashTargetId, isGroupAdminAction, isRiskLevel, isValidTargetHash } from "./group-admin";
 import { READ_BATCH_MAX, cycleJson, internalCaller, last4, markJson, mergeCycles, parseUseRequest, readCycle, readPhone, usageForPhone, validWindows } from "./ledger-read";
 import { shadowPhone, weekOf } from "./ledger-windows";
 import {
@@ -197,6 +198,8 @@ const OUTER_ROUTE_METHODS: { pattern: RegExp; allow: string }[] = [
   { pattern: /^\/api\/approve\/[^/]+$/, allow: "GET" },
   { pattern: /^\/ext\/usage$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/usage\/local$/, allow: "POST, OPTIONS" },
+  { pattern: /^\/ext\/usage\/group-admin\/(check|record|trip|settings)$/, allow: "POST, OPTIONS" },
+  { pattern: /^\/ext\/usage\/group-admin\/state$/, allow: "GET, OPTIONS" },
   { pattern: /^\/admin\/usage$/, allow: "GET" },
   { pattern: /^\/admin\/otp-guard$/, allow: "POST" },
   { pattern: /^\/internal\/ledger\/usage$/, allow: "GET" },
@@ -874,6 +877,187 @@ outerApp.post("/ext/usage/meter/lease", async (c) => {
   } catch (e: any) {
     console.error("[meter] lease failed:", e?.message || e);
     return problem({ status: 500, code: "internal_error", detail: "Could not lease usage", headers: USAGE_CORS });
+  }
+});
+
+// ─── Group & community admin gate, counters, circuit breaker and settings (mcp-group-admin.BUSINESS.2, LIMITS.1-6) ──
+
+outerApp.options("/ext/usage/group-admin/*", () => new Response(null, { status: 204, headers: USAGE_CORS }));
+
+function groupAdminPlanOverride(c: { req: { header(name: string): string | undefined }; env: Env }): string | null {
+  if (c.env.ALLOW_TEST_PLAN_OVERRIDE !== "true") return null;
+  const header = c.req.header("X-Kaption-Test-Plan");
+  return typeof header === "string" && header.trim() ? header.trim() : null;
+}
+
+async function resolveTargetHash(body: Record<string, unknown>): Promise<string> {
+  if (typeof body.targetId === "string" && body.targetId.trim()) {
+    return hashTargetId(body.targetId);
+  }
+  if (isValidTargetHash(body.targetHash)) {
+    return body.targetHash;
+  }
+  return "";
+}
+
+outerApp.post("/ext/usage/group-admin/check", async (c) => {
+  const caller = await meterCaller(c);
+  if (!caller) return unauthorizedConnections();
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  const tool = typeof body.tool === "string" ? body.tool.trim() : "";
+  const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+  if (!isGroupAdminAction(tool, action)) {
+    return problem({
+      status: 400,
+      code: "invalid_group_admin_request",
+      detail: "A valid group or community admin tool and action are required.",
+      headers: USAGE_CORS,
+    });
+  }
+  if (!c.env.USAGE_LEDGER) {
+    return problem({
+      status: 503,
+      code: "unavailable",
+      detail: "Group management safety ledger is unavailable.",
+      headers: USAGE_CORS,
+    });
+  }
+  try {
+    const targetHash = await resolveTargetHash(body);
+    const count = typeof body.count === "number" && Number.isFinite(body.count) ? Math.max(1, Math.floor(body.count)) : 1;
+    const result = await ledgerFor(c.env, caller.accountRef).groupAdminCheck({
+      phone: caller.phone,
+      tool,
+      action,
+      targetHash,
+      count,
+      isDryRun: body.isDryRun === true,
+      configOverride: body.configOverride,
+      planOverride: groupAdminPlanOverride(c),
+    });
+    return c.json(result, 200, { ...USAGE_CORS, "Cache-Control": "no-store" });
+  } catch (e: any) {
+    console.error("[group-admin] check failed:", e?.message || e);
+    return problem({ status: 503, code: "unavailable", detail: "Could not verify group admin access", headers: USAGE_CORS });
+  }
+});
+
+outerApp.post("/ext/usage/group-admin/record", async (c) => {
+  const caller = await meterCaller(c);
+  if (!caller) return unauthorizedConnections();
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  const eventId = typeof body.eventId === "string" ? body.eventId.trim() : "";
+  const tool = typeof body.tool === "string" ? body.tool.trim() : "";
+  const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+  if (!eventId || eventId.length > 128 || !isGroupAdminAction(tool, action)) {
+    return problem({
+      status: 400,
+      code: "invalid_group_admin_record",
+      detail: "eventId, tool, and a valid group or community admin action are required.",
+      headers: USAGE_CORS,
+    });
+  }
+  if (!c.env.USAGE_LEDGER) {
+    return problem({ status: 503, code: "unavailable", detail: "Group management safety ledger is unavailable.", headers: USAGE_CORS });
+  }
+  try {
+    const targetHash = await resolveTargetHash(body);
+    const count = typeof body.count === "number" && Number.isFinite(body.count) ? Math.max(1, Math.floor(body.count)) : 1;
+    const result = await ledgerFor(c.env, caller.accountRef).groupAdminRecord({
+      eventId,
+      tool,
+      action,
+      targetHash,
+      count,
+    });
+    return c.json({ ok: true, ...result }, 200, { ...USAGE_CORS, "Cache-Control": "no-store" });
+  } catch (e: any) {
+    console.error("[group-admin] record failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not record group admin event", headers: USAGE_CORS });
+  }
+});
+
+outerApp.post("/ext/usage/group-admin/trip", async (c) => {
+  const caller = await meterCaller(c);
+  if (!caller) return unauthorizedConnections();
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  if (!c.env.USAGE_LEDGER) {
+    return problem({ status: 503, code: "unavailable", detail: "Group management safety ledger is unavailable.", headers: USAGE_CORS });
+  }
+  try {
+    const reason = typeof body.reason === "string" ? body.reason.slice(0, 128) : undefined;
+    const durationMs = typeof body.durationMs === "number" && Number.isFinite(body.durationMs) ? body.durationMs : undefined;
+    const result = await ledgerFor(c.env, caller.accountRef).groupAdminTrip({ reason, durationMs });
+    return c.json({ ok: true, ...result }, 200, { ...USAGE_CORS, "Cache-Control": "no-store" });
+  } catch (e: any) {
+    console.error("[group-admin] trip failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not trip circuit breaker", headers: USAGE_CORS });
+  }
+});
+
+outerApp.get("/ext/usage/group-admin/state", async (c) => {
+  const caller = await meterCaller(c);
+  if (!caller) return unauthorizedConnections();
+  if (!c.env.USAGE_LEDGER) {
+    return problem({ status: 503, code: "unavailable", detail: "Group management safety ledger is unavailable.", headers: USAGE_CORS });
+  }
+  try {
+    const state = await ledgerFor(c.env, caller.accountRef).groupAdminState({
+      phone: caller.phone,
+      planOverride: groupAdminPlanOverride(c),
+    });
+    return c.json({ ok: true, ...state }, 200, { ...USAGE_CORS, "Cache-Control": "no-store" });
+  } catch (e: any) {
+    console.error("[group-admin] state failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not load group admin state", headers: USAGE_CORS });
+  }
+});
+
+outerApp.post("/ext/usage/group-admin/settings", async (c) => {
+  const caller = await meterCaller(c);
+  if (!caller) return unauthorizedConnections();
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await c.req.json()) as Record<string, unknown>;
+  } catch {
+    body = {};
+  }
+  if (!isRiskLevel(body.level)) {
+    return problem({
+      status: 400,
+      code: "invalid_group_admin_settings",
+      detail: 'level must be one of "off", "safe", "balanced", or "custom".',
+      headers: USAGE_CORS,
+    });
+  }
+  if (!c.env.USAGE_LEDGER) {
+    return problem({ status: 503, code: "unavailable", detail: "Group management safety ledger is unavailable.", headers: USAGE_CORS });
+  }
+  try {
+    const state = await ledgerFor(c.env, caller.accountRef).groupAdminSaveSettings({
+      level: body.level,
+      custom: body.custom,
+      acceptedRisk: body.acceptedRisk === true,
+    });
+    return c.json({ ok: true, ...state }, 200, { ...USAGE_CORS, "Cache-Control": "no-store" });
+  } catch (e: any) {
+    console.error("[group-admin] settings failed:", e?.message || e);
+    return problem({ status: 500, code: "internal_error", detail: "Could not save group admin settings", headers: USAGE_CORS });
   }
 });
 
@@ -1618,7 +1802,8 @@ function createRouter(nextHandler: WorkerHandler) {
     const setupId = setupInfo?.id ?? null;
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
-    if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname === "/admin/otp-guard" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/internal/ledger/")) {
+    // mcp-group-admin.BUSINESS.2 — group-admin gate, counters, circuit breaker, and settings endpoints.
+    if (url.pathname === "/ext/usage" || url.pathname === "/ext/usage/local" || url.pathname === "/admin/usage" || url.pathname === "/admin/otp-guard" || url.pathname.startsWith("/ext/usage/meter") || url.pathname.startsWith("/ext/usage/group-admin/") || url.pathname.startsWith("/internal/ledger/")) {
       return outerApp.fetch(request, env, ctx);
     }
     // Store phone hint by IP for pre-filling the authorize form.

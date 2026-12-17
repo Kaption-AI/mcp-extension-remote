@@ -59,6 +59,13 @@ import {
   type UsageCell,
 } from "./usage";
 import { ledgerFor, type CloudBegin } from "./usage-ledger";
+import {
+  hashTargetId,
+  isGroupAdminAction,
+  isGroupAdminDestructiveAction,
+  isGroupAdminReadAction,
+  isRateLimitErrorText,
+} from "./group-admin";
 import { shadowPhone } from "./ledger-windows";
 import { DISABLED_CODE, DisabledGate, RefusedKpi } from "./disabled-gate";
 import { creditsNoticeText, noticeResult, PLANS_URL, type NoticeReason } from "./billing-notice";
@@ -435,6 +442,63 @@ export class RelayMCP extends McpAgent<Env> {
           this.recordUsage(usage, failure, Date.now() - started);
           return { content: [{ type: "text" as const, text: permissionText }], isError: true };
         }
+        // mcp-group-admin.BUSINESS.2, LIMITS.1-6 — server-side Business plan, risk-level limits, and 24h circuit
+        // breaker enforced on UsageLedger BEFORE forwarding to RelayRoom; unreachable ledger fails closed.
+        const groupAdminAction = typeof routed.params.action === "string" ? routed.params.action.trim().toLowerCase() : "";
+        const isGroupAdmin = isGroupAdminAction(routed.method, groupAdminAction);
+        let groupAdminCtx: { action: string; targetHash: string; count: number; isDryRun: boolean } | null = null;
+        if (isGroupAdmin) {
+          const targetId = typeof routed.params.id === "string" ? routed.params.id : "";
+          const targetHash = await hashTargetId(targetId);
+          const membersCount =
+            Array.isArray(routed.params.members) && routed.params.members.length > 0 ? routed.params.members.length : 1;
+          const count =
+            groupAdminAction === "add_members" ||
+            groupAdminAction === "remove_members" ||
+            groupAdminAction === "promote" ||
+            groupAdminAction === "demote" ||
+            groupAdminAction === "approve_join_requests" ||
+            groupAdminAction === "reject_join_requests"
+              ? membersCount
+              : 1;
+          const hasToken =
+            typeof routed.params.confirmation_token === "string" && routed.params.confirmation_token.trim().length > 0;
+          const isDryRun = isGroupAdminDestructiveAction(routed.method, groupAdminAction) && !hasToken;
+          groupAdminCtx = { action: groupAdminAction, targetHash, count, isDryRun };
+
+          if (!this.env.USAGE_LEDGER) {
+            failure = { code: REFUSED_CODE };
+            this.recordUsage(usage, failure, Date.now() - started);
+            return {
+              content: [{ type: "text" as const, text: "Group management could not verify your Business plan or safety limits right now. Please try again shortly." }],
+              isError: true,
+            };
+          }
+          try {
+            const phone = await meteringPhoneWithAlias(this.env, accountRef).catch(() => null);
+            const check = await ledgerFor(this.env, accountRef).groupAdminCheck({
+              phone: phone ?? "",
+              tool: routed.method,
+              action: groupAdminAction,
+              targetHash,
+              count,
+              isDryRun,
+            });
+            if (!check.allowed) {
+              failure = { code: REFUSED_CODE };
+              this.recordUsage(usage, failure, Date.now() - started);
+              return { content: [{ type: "text" as const, text: check.message }], isError: true };
+            }
+          } catch (error) {
+            console.error("[group-admin] gate failed (failing closed):", error instanceof Error ? error.message : error);
+            failure = { code: REFUSED_CODE };
+            this.recordUsage(usage, failure, Date.now() - started);
+            return {
+              content: [{ type: "text" as const, text: "Group management could not verify your Business plan or safety limits right now. Please try again shortly." }],
+              isError: true,
+            };
+          }
+        }
         // mcp-usage-ledger.SINGLE.4 — an account rest-api holds to a weekly number has this call reserved in its ledger
         // before it runs and refused past the number; mcp-usage-pricing.USAGE.5 — a usage phone also learns what is left.
         // mcp-usage-ledger.CREDITS.3 — priced as the call the extension receives (a routed read is its manage_* read).
@@ -500,6 +564,43 @@ export class RelayMCP extends McpAgent<Env> {
           // mcp-usage-pricing.RELAY.1 — a usage warning from the extension becomes its own line after the result.
           const marked = takeUsageNotice(result);
           result = marked.result;
+
+          // mcp-group-admin.LIMITS.2, LIMITS.6 — record completed mutations or trip the 24h circuit breaker on rate errors.
+          if (groupAdminCtx && this.env.USAGE_LEDGER) {
+            const obj = result && typeof result === "object" ? (result as Record<string, unknown>) : null;
+            if (obj?.ok === false) {
+              const errMsg = String(obj.error ?? obj.message ?? "");
+              if (isRateLimitErrorText(errMsg)) {
+                await ledgerFor(this.env, accountRef).groupAdminTrip({ reason: "whatsapp_rate_limit" }).catch(() => undefined);
+              }
+            } else {
+              const isPreview =
+                groupAdminCtx.isDryRun ||
+                obj?.confirmation_required === true ||
+                obj?.requires_confirmation === true ||
+                obj?.preview === true;
+              if (!isPreview && !isGroupAdminReadAction(routed.method, groupAdminCtx.action)) {
+                let recordedCount = groupAdminCtx.count;
+                if (groupAdminCtx.action === "add_members" && Array.isArray(obj?.added)) {
+                  recordedCount = obj.added.length;
+                } else if (groupAdminCtx.action === "approve_join_requests" && Array.isArray(obj?.approved)) {
+                  recordedCount = obj.approved.length;
+                }
+                if (recordedCount > 0) {
+                  await ledgerFor(this.env, accountRef)
+                    .groupAdminRecord({
+                      eventId: `cloud:${crypto.randomUUID()}`,
+                      tool: routed.method,
+                      action: groupAdminCtx.action,
+                      targetHash: groupAdminCtx.targetHash,
+                      count: recordedCount,
+                    })
+                    .catch((error) => console.error("[group-admin] record failed:", error instanceof Error ? error.message : error));
+                }
+              }
+            }
+          }
+
           // mcp-apps-cards.DATA.1-2 — with the flag on, the card beside the answer (the text below is unchanged).
           const card = isCard ? cardFor(tool.name, args, result) : null;
 
@@ -522,6 +623,13 @@ export class RelayMCP extends McpAgent<Env> {
           };
         } catch (err: any) {
           failure = err ?? new Error("Tool call failed");
+          // mcp-group-admin.LIMITS.6 — WhatsApp rate / "too many" error trips the 24h account-wide circuit breaker.
+          if (groupAdminCtx && this.env.USAGE_LEDGER) {
+            const errMsg = err instanceof Error ? err.message : String(err?.message ?? err ?? "");
+            if (isRateLimitErrorText(errMsg)) {
+              await ledgerFor(this.env, accountRef).groupAdminTrip({ reason: "whatsapp_rate_limit" }).catch(() => undefined);
+            }
+          }
           // weekly-plan-limits.LIMITS.14, mcp-usage-ledger.SINGLE.4 — a failed call gives its reservation back.
           if (weekly?.reservation) this.refundReservation(accountRef, weekly.reservation);
           const text = toolErrorText(tool.name, err);

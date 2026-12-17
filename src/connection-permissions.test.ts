@@ -60,9 +60,9 @@ function fakeKv(seed: Record<string, unknown> = {}) {
 }
 
 describe("mcp-connection-permissions.TOOLS.4 the vendored tool list", () => {
-  it("mcp-connection-permissions.TOOLS.4 — parses and has the 53 tools of kaption-core/fixtures/mcp/connection-permissions-tools.json", () => {
-    expect(toolCount()).toBe(53);
-    expect(Object.keys((tools as any).tools)).toHaveLength(53);
+  it("mcp-connection-permissions.TOOLS.4 — parses and has the 54 tools of kaption-core/fixtures/mcp/connection-permissions-tools.json", () => {
+    expect(toolCount()).toBe(54);
+    expect(Object.keys((tools as any).tools)).toHaveLength(54);
   });
 
   it("mcp-connection-permissions.TOOLS.3 — every tool the relay lists (and the method it routes to) is tagged", () => {
