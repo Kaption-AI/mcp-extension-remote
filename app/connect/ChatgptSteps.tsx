@@ -32,20 +32,20 @@ export default function ChatgptSteps({ address, openUrl }: { address: string; op
         <label htmlFor="chatgptAddress" className="block text-[13px] text-neutral-400 mb-1.5">
           {t("connect.address_label")}
         </label>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
             id="chatgptAddress"
             data-testid="connect-chatgpt-address"
             readOnly
             value={address}
             onFocus={(e) => e.currentTarget.select()}
-            className="flex-1 min-w-0 px-3 py-2.5 rounded-lg border border-neutral-700 bg-neutral-900 text-neutral-50 text-sm font-mono outline-none"
+            className="flex-1 min-w-0 w-full px-3 py-2.5 rounded-lg border border-neutral-700 bg-neutral-900 text-neutral-50 text-xs sm:text-sm font-mono outline-none"
           />
           <button
             type="button"
             data-testid="connect-chatgpt-copy"
             onClick={() => { void copy(); }}
-            className="px-4 rounded-lg bg-green-500 text-neutral-950 text-sm font-semibold hover:bg-green-600 whitespace-nowrap"
+            className="px-4 py-2.5 rounded-lg bg-green-500 text-neutral-950 text-sm font-semibold hover:bg-green-600 whitespace-nowrap"
           >
             {copied ? t("connect.chatgpt_copied") : t("connect.chatgpt_copy")}
           </button>
