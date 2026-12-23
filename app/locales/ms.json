@@ -173,6 +173,7 @@
   "connect.other_footnote": "Kod ini berfungsi sekali sahaja, selama 10 minit. Log masuk daripada pelayar atau komputer lain? Tampal kod yang ditunjukkan Kaption di halaman log masuk.",
   "err.trust_required": "Tandakan \"Saya kenal dan percaya laman ini\" dahulu.",
   "err.another_app_unavailable": "Apl ini belum boleh bersambung dengan Kaption.",
+  "err.site_not_allowed": "Benarkan laman ini dalam Kaption dahulu: buka Penyambung AI, pilih Tambah pembantu, kemudian Aplikasi atau laman web anda sendiri. Kemudian cuba lagi di sini. Jika tidak kelihatan, kemas kini Kaption.",
   "err.another_app_rate_limited": "Terlalu banyak apl baharu disambungkan hari ini. Cuba lagi esok.",
   "connect.go_working": "Kaption sedang mengesahkan bahawa ini anda di WhatsApp. {{app}} akan dibuka sebentar lagi.",
   "connect.go_opening": "Membuka {{app}}…",

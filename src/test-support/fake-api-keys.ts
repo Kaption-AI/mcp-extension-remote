@@ -4,6 +4,7 @@
  */
 import { ApiAppsCore, type KeyStorage } from "../api-keys";
 import { isApiToolName } from "../api-tools";
+import { CustomSites } from "../custom-sites";
 
 export class MemoryKeyStorage implements KeyStorage {
   readonly data = new Map<string, unknown>();
@@ -38,8 +39,11 @@ export class MemoryKeyStorage implements KeyStorage {
 }
 
 /** The object surface api-mode.ts calls (as ApiKeys in api-keys-do.ts exposes it). */
-function stub(core: ApiAppsCore) {
+function stub(core: ApiAppsCore, sites: CustomSites) {
   return {
+    listSites: () => sites.list(),
+    allowSite: (host: string) => sites.allow(host),
+    removeSite: (host: string) => sites.remove(host),
     access: () => core.access(),
     setAccess: (on: boolean) => core.setAccess(on),
     createApp: (input: Record<string, unknown>) => core.createApp(input, isApiToolName),
@@ -67,7 +71,7 @@ export function fakeApiKeysNamespace(clock: () => number = () => Date.now()) {
     if (!obj) {
       const storage = new MemoryKeyStorage();
       storages.set(name, storage);
-      obj = stub(new ApiAppsCore(storage, clock));
+      obj = stub(new ApiAppsCore(storage, clock), new CustomSites(storage, clock));
       objects.set(name, obj);
     }
     return obj;

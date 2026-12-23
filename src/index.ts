@@ -101,6 +101,7 @@ import {
   unknownSiteAllowed,
   unknownSiteHost,
 } from "./another-app";
+import { MAX_SITES, siteFromInput, sitesFor, type AllowedSite } from "./custom-sites";
 import { rateLimitHeaders, tooManyRequests } from "./rate-limit";
 import { UNCOUNTED_TOOLS, withUsageHeaders } from "./weekly-usage";
 import { LANG_COOKIE, LANG_HEADER, getT, languageCookie, normalizeLanguage, readCookie, resolveLanguage } from "../app/i18n";
@@ -186,6 +187,8 @@ const OUTER_ROUTE_METHODS: { pattern: RegExp; allow: string }[] = [
   { pattern: /^\/ext\/connect-code\/(start|status)$/, allow: "POST, OPTIONS" },
   { pattern: /^\/ext\/connections$/, allow: "GET, OPTIONS" },
   { pattern: /^\/ext\/connections\/[^/]+$/, allow: "DELETE, OPTIONS" },
+  { pattern: /^\/ext\/custom-sites$/, allow: "GET, POST, OPTIONS" },
+  { pattern: /^\/ext\/custom-sites\/[^/]+$/, allow: "DELETE, OPTIONS" },
   { pattern: /^\/ext\/api-apps$/, allow: "GET, POST, OPTIONS" },
   { pattern: /^\/ext\/api-apps\/access$/, allow: "GET, PUT, OPTIONS" },
   { pattern: /^\/ext\/api-apps\/audit$/, allow: "GET, OPTIONS" },
@@ -597,6 +600,95 @@ outerApp.post("/ext/connections/permissions/clear", async (c) => {
   } catch (e: any) {
     console.error("[connections] permissions clear failed:", e?.message || e);
     return problem({ status: 500, code: "internal_error", detail: "Could not clear permissions", headers: CONNECTIONS_CORS, extra: { error: "Could not clear permissions" } });
+  }
+});
+
+// ─── mcp-custom-apps.API — "Your own app or website": the account's own list ────────────────────────────────────
+
+outerApp.options("/ext/custom-sites", () => new Response(null, { status: 204, headers: CONNECTIONS_CORS }));
+outerApp.options("/ext/custom-sites/:host", () => new Response(null, { status: 204, headers: CONNECTIONS_CORS }));
+
+function sitesProblem(status: number, code: string, detail: string): Response {
+  return problem({ status, code, detail, headers: CONNECTIONS_CORS, extra: { error: detail } });
+}
+
+/** The account's list (both written forms of the line), newest first, one entry per host. */
+async function allowedSites(env: Env, userIds: string[]): Promise<AllowedSite[]> {
+  const lists = await Promise.all(userIds.map((userId) => sitesFor(env, userId).listSites()));
+  const byHost = new Map<string, AllowedSite>();
+  for (const site of lists.flat()) if (!byHost.has(site.host)) byHost.set(site.host, site);
+  return [...byHost.values()].sort((a, b) => b.addedAt - a.addedAt);
+}
+
+outerApp.get("/ext/custom-sites", async (c) => {
+  const userIds = await accountsFromBearer(c.req.header("Authorization"), c.env);
+  if (userIds.length === 0) return unauthorizedConnections();
+  try {
+    const helpers = oauthApi(c.env);
+    const [sites, lists] = await Promise.all([
+      allowedSites(c.env, userIds),
+      Promise.all(userIds.map((userId) => listConnections(helpers, c.env.OAUTH_KV, userId))),
+    ]);
+    const connected = new Set(lists.flat().map((connection) => connection.site));
+    return c.json(
+      { sites: sites.map((site) => ({ ...site, connected: connected.has(site.host) })), max: MAX_SITES },
+      200,
+      { ...CONNECTIONS_CORS, "Cache-Control": "no-store" },
+    );
+  } catch (e: any) {
+    console.error("[custom-sites] list failed:", e?.message || e);
+    return sitesProblem(500, "internal_error", "Could not load your sites");
+  }
+});
+
+outerApp.post("/ext/custom-sites", async (c) => {
+  const userIds = await accountsFromBearer(c.req.header("Authorization"), c.env);
+  if (userIds.length === 0) return unauthorizedConnections();
+  let body: { address?: unknown } | null = null;
+  try { body = await c.req.json(); } catch { body = null; }
+  const input = siteFromInput(body?.address);
+  if (!input.ok) {
+    return input.code === "already_supported"
+      ? sitesProblem(409, input.code, "Kaption already knows this app; it can connect without being added")
+      : sitesProblem(400, input.code, "Expected the https address of a website");
+  }
+  try {
+    // ADD.4 — the owner's switch and deny list still win.
+    if (!unknownSiteAllowed(input.host, await loadAnotherAppPolicy(c.env.OAUTH_KV))) {
+      return sitesProblem(403, "site_blocked", "This site can't connect to Kaption");
+    }
+    const known = (await allowedSites(c.env, userIds)).find((site) => site.host === input.host);
+    if (known) return c.json({ ok: true, site: known }, 200, CONNECTIONS_CORS);
+    const result = await sitesFor(c.env, userIds[0]).allowSite(input.host);
+    if (!result.ok) return sitesProblem(409, result.code, `At most ${MAX_SITES} sites. Remove one first`);
+    await audit(c.env.OAUTH_KV, { event: "site_allowed", host: input.host, accountRef: userIds[0] });
+    return c.json({ ok: true, site: result.site }, 201, CONNECTIONS_CORS);
+  } catch (e: any) {
+    console.error("[custom-sites] add failed:", e?.message || e);
+    return sitesProblem(500, "internal_error", "Could not add the site");
+  }
+});
+
+outerApp.delete("/ext/custom-sites/:host", async (c) => {
+  const userIds = await accountsFromBearer(c.req.header("Authorization"), c.env);
+  if (userIds.length === 0) return unauthorizedConnections();
+  const host = c.req.param("host").toLowerCase();
+  if (!/^[a-z0-9.-]{1,253}$/.test(host)) return sitesProblem(400, "invalid_address", "Invalid site");
+  try {
+    const helpers = oauthApi(c.env);
+    let removed = false;
+    for (const userId of userIds) {
+      // Off the list first, so nothing new connects while its connections are revoked (REMOVE.1).
+      removed = (await sitesFor(c.env, userId).removeSite(host)) || removed;
+      for (const connection of await listConnections(helpers, c.env.OAUTH_KV, userId)) {
+        if (connection.site === host) await disconnect(helpers, c.env.OAUTH_KV, userId, connection.id);
+      }
+    }
+    if (removed) await audit(c.env.OAUTH_KV, { event: "site_removed", host, accountRef: userIds[0] });
+    return c.json({ ok: true }, 200, CONNECTIONS_CORS);
+  } catch (e: any) {
+    console.error("[custom-sites] remove failed:", e?.message || e);
+    return sitesProblem(500, "internal_error", "Could not remove the site");
   }
 });
 
@@ -1790,6 +1882,10 @@ function createRouter(nextHandler: WorkerHandler) {
       return outerApp.fetch(request, env, ctx);
     }
     if (url.pathname === "/ext/connections" || url.pathname.startsWith("/ext/connections/")) {
+      return outerApp.fetch(request, env, ctx);
+    }
+    // mcp-custom-apps.API
+    if (url.pathname === "/ext/custom-sites" || url.pathname.startsWith("/ext/custom-sites/")) {
       return outerApp.fetch(request, env, ctx);
     }
     if (url.pathname.startsWith("/ext/connect-code/")) {

@@ -173,6 +173,7 @@
   "connect.other_footnote": "O código funciona uma vez, por 10 minutos. Vai entrar de outro navegador ou computador? Cole na página de login o código que o Kaption mostrou.",
   "err.trust_required": "Primeiro marque \"Conheço e confio neste site\".",
   "err.another_app_unavailable": "Este app ainda não pode se conectar ao Kaption.",
+  "err.site_not_allowed": "Primeiro permita este site no Kaption: abra Conectores de IA, escolha Adicionar um assistente e depois Seu próprio app ou site. Depois tente de novo aqui. Se não aparecer, atualize o Kaption.",
   "err.another_app_rate_limited": "Muitos apps novos conectados hoje. Tente amanhã.",
   "connect.go_working": "O Kaption está confirmando que é você no WhatsApp. O {{app}} abre em um instante.",
   "connect.go_opening": "Abrindo o {{app}}…",
