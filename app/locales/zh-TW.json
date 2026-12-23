@@ -173,6 +173,7 @@
   "connect.other_footnote": "代碼只能使用一次，有效 10 分鐘。在其他瀏覽器或電腦上登入？請在登入頁面貼上 Kaption 顯示的代碼。",
   "err.trust_required": "請先勾選「我了解並信任這個網站」。",
   "err.another_app_unavailable": "此應用程式暫時無法連接到 Kaption。",
+  "err.site_not_allowed": "請先在 Kaption 中允許此網站：開啟 AI 連接器，選擇「新增助理」，再選擇「你自己的應用程式或網站」。然後回到這裡重試。如果沒有看到，請更新 Kaption。",
   "err.another_app_rate_limited": "今天連接的新應用程式太多。請明天再試。",
   "connect.go_working": "Kaption 正在 WhatsApp 上確認是你本人。{{app}} 馬上就會開啟。",
   "connect.go_opening": "正在開啟 {{app}}…",

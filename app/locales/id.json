@@ -173,6 +173,7 @@
   "connect.other_footnote": "Kode ini hanya berlaku sekali, selama 10 menit. Masuk dari browser atau komputer lain? Tempel kode yang ditampilkan Kaption di halaman masuk.",
   "err.trust_required": "Centang \"Saya mengenal dan memercayai situs ini\" terlebih dahulu.",
   "err.another_app_unavailable": "Aplikasi ini belum bisa terhubung ke Kaption.",
+  "err.site_not_allowed": "Izinkan situs ini di Kaption dulu: buka Konektor AI, pilih Tambah asisten, lalu Aplikasi atau situs web Anda sendiri. Lalu coba lagi di sini. Jika tidak terlihat, perbarui Kaption.",
   "err.another_app_rate_limited": "Terlalu banyak aplikasi baru yang terhubung hari ini. Coba lagi besok.",
   "connect.go_working": "Kaption sedang memastikan bahwa ini Anda di WhatsApp. {{app}} akan segera terbuka.",
   "connect.go_opening": "Membuka {{app}}…",

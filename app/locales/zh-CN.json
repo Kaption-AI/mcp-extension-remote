@@ -173,6 +173,7 @@
   "connect.other_footnote": "代码只能使用一次，有效期 10 分钟。在其他浏览器或电脑上登录？请在登录页面粘贴 Kaption 显示的代码。",
   "err.trust_required": "请先勾选“我了解并信任这个网站”。",
   "err.another_app_unavailable": "此应用暂时无法连接到 Kaption。",
+  "err.site_not_allowed": "请先在 Kaption 中允许此网站：打开 AI 连接器，选择“添加助手”，再选择“你自己的应用或网站”。然后回到这里重试。如果没有看到，请更新 Kaption。",
   "err.another_app_rate_limited": "今天连接的新应用太多。请明天再试。",
   "connect.go_working": "Kaption 正在 WhatsApp 上确认是你本人。{{app}} 马上就会打开。",
   "connect.go_opening": "正在打开 {{app}}…",

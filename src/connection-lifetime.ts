@@ -331,6 +331,13 @@ export interface ConnectionView {
   endsAt: number | null;
   /** mcp-connect-source.RELAY.2 — where the connection was started. */
   source: ConnectionSource;
+  /** mcp-custom-apps.LIST.3 — the host, for a website Kaption doesn't know. */
+  site?: string;
+}
+
+/** The host of an unknown website's connection (mcp.ANOTHER_APP.8), else null. */
+export function siteOf(metadata: Record<string, unknown> | null | undefined): string | null {
+  return metadata?.anotherApp === true && typeof metadata.destination === "string" ? metadata.destination : null;
 }
 
 /** mcp.CLOUD_RELAY.12 — the account's connections, newest first. */
@@ -360,7 +367,9 @@ export async function listConnections(
       }
       views.push({
         id: grant.id,
-        appName: client?.clientName?.trim() || "AI app",
+        // mcp-custom-apps.LIST.3 — an unknown website goes by its real host, never by the name it chose.
+        appName: siteOf(grant.metadata) ?? (client?.clientName?.trim() || "AI app"),
+        ...(siteOf(grant.metadata) ? { site: siteOf(grant.metadata)! } : {}),
         appUrl: client?.clientUri ?? null,
         connectedAt: grant.createdAt * 1000,
         lastUsedAt: lastUsed ? lastUsed * 1000 : null,

@@ -8,7 +8,9 @@
  */
 import type { AuthRequest } from "@cloudflare/workers-oauth-provider";
 import { hmacVerify } from "./otp";
+import { siteAllowedForPhone } from "./custom-sites";
 import { classifyRedirectUri, isLoopbackHost } from "./redirect-policy";
+import type { Env } from "./types";
 import { readSlidingCounter, slidingStatus, writeSlidingCounter, type LimitStatus } from "./rate-limit";
 
 // ─── mcp.ANOTHER_APP.1 — the owner's switch ─────────────────────────────────────────────────────────────────────
@@ -174,7 +176,9 @@ export type AuditEvent =
   | "signin_refused"
   | "approved"
   | "refused"
-  | "refresh_refused";
+  | "refresh_refused"
+  | "site_allowed"
+  | "site_removed";
 
 export const AUDIT_PREFIX = "audit:another-app:";
 const AUDIT_TTL_SECONDS = 180 * 24 * 3600;
@@ -240,14 +244,18 @@ export type GateResult =
 
 export const TRUST_REQUIRED_MESSAGE = "Tick \"I know and trust this site\" first.";
 export const UNAVAILABLE_MESSAGE = "This app can't connect to Kaption yet.";
+/** mcp-custom-apps.GATE.2 — the website is not on this person's list yet: where to add it. */
+export const SITE_NOT_ALLOWED_MESSAGE =
+  "Allow this site in Kaption first: open AI Connectors, choose Add an assistant, then Your own app or website. Then try again here. If you don't see it, update Kaption.";
 export const RATE_LIMITED_MESSAGE = "Too many new apps connected today. Try again tomorrow.";
 
 /**
  * mcp.ANOTHER_APP.6-7 — reads the signed request and, for an unknown website, checks the switch, the tick and (when
- * known) the phone. `phone` is checked only when given (send-otp, verify-otp, connect-code after peeking the code).
+ * known) the phone: one the switch allows, or one whose own list has this exact host (mcp-custom-apps.GATE.1).
+ * `phone` is checked only when given (send-otp, verify-otp, connect-code after peeking the code).
  */
 export async function gateSignIn(
-  env: { OAUTH_KV: KVNamespace; INTERNAL_API_KEY: string },
+  env: Pick<Env, "OAUTH_KV" | "INTERNAL_API_KEY" | "PHONE_REF_SECRET" | "API_KEYS">,
   oauthReqInfo: unknown,
   options: { trusted?: unknown; phone?: string | null } = {},
 ): Promise<GateResult | null> {
@@ -262,8 +270,12 @@ export async function gateSignIn(
   if (options.trusted !== true) {
     return { kind: "refused", status: 400, code: "trust_required", message: TRUST_REQUIRED_MESSAGE };
   }
-  if (options.phone !== undefined && !phoneAllowed(options.phone, policy)) {
-    return { kind: "refused", status: 403, code: "another_app_unavailable", message: UNAVAILABLE_MESSAGE };
+  if (
+    options.phone !== undefined
+    && !phoneAllowed(options.phone, policy)
+    && !(await siteAllowedForPhone(env, options.phone, host))
+  ) {
+    return { kind: "refused", status: 403, code: "site_not_allowed", message: SITE_NOT_ALLOWED_MESSAGE };
   }
   return { kind: "unknown", request, host };
 }

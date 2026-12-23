@@ -360,7 +360,7 @@ describe("mcp.ANOTHER_APP.5-8 the sign-in: the tick, the phone, the signed reque
     const code = await mintCode(relay, STRANGER);
     const refused = await relay.call("/authorize/connect-code", json({ oauthReqInfo: signed, code, trustedSite: true }));
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({ code: "another_app_unavailable", errorKey: "err.another_app_unavailable" });
+    expect(await refused.json()).toMatchObject({ code: "site_not_allowed", errorKey: "err.site_not_allowed" });
     expect(await relay.kv.get(`connect-code:${code}`)).not.toBeNull();
     await setPolicy(relay, { mode: "on" });
     const allowed = await relay.call("/authorize/connect-code", json({ oauthReqInfo: signed, code, trustedSite: true }));

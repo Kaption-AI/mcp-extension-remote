@@ -173,6 +173,7 @@
   "connect.other_footnote": "הקוד עובד פעם אחת, למשך 10 דקות. נכנסים מדפדפן או ממחשב אחר? הדביקו במקום זאת בדף הכניסה את הקוד ש-Kaption הציג לכם.",
   "err.trust_required": "סמנו קודם \"אני מכיר את האתר הזה וסומך עליו\".",
   "err.another_app_unavailable": "האפליקציה הזו עדיין לא יכולה להתחבר ל-Kaption.",
+  "err.site_not_allowed": "קודם אשרו את האתר הזה ב-Kaption: פתחו את מחברי AI, בחרו הוספת עוזר ואז האפליקציה או האתר שלכם. לאחר מכן נסו שוב כאן. אם זה לא מופיע, עדכנו את Kaption.",
   "err.another_app_rate_limited": "יותר מדי אפליקציות חדשות חוברו היום. נסו שוב מחר.",
   "connect.go_working": "Kaption מוודא שזה אתם ב-WhatsApp. {{app}} ייפתח בעוד רגע.",
   "connect.go_opening": "פותחים את {{app}}…",

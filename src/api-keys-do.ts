@@ -8,13 +8,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { ApiAppsCore, type AuditEntry, type CallInput, type KeyStorage, type MintInput, type RequestRecord } from "./api-keys";
 import { isApiToolName } from "./api-tools";
+import { CustomSites } from "./custom-sites";
 
 export class ApiKeys extends DurableObject {
   private readonly core: ApiAppsCore;
+  private readonly sites: CustomSites;
 
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     this.core = new ApiAppsCore(ctx.storage as unknown as KeyStorage);
+    this.sites = new CustomSites(ctx.storage);
   }
 
   access() {
@@ -58,6 +61,16 @@ export class ApiKeys extends DurableObject {
   }
   settleRequest(outcome: { approved: string } | { denied: true } | { release: true }) {
     return this.core.settleRequest(outcome);
+  }
+  // mcp-custom-apps.STORE.1 — the websites this account allowed.
+  listSites() {
+    return this.sites.list();
+  }
+  allowSite(host: string) {
+    return this.sites.allow(host);
+  }
+  removeSite(host: string) {
+    return this.sites.remove(host);
   }
   async alarm(): Promise<void> {
     await this.core.expire();

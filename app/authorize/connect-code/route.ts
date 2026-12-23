@@ -98,7 +98,8 @@ export async function POST(request: Request): Promise<Response> {
       const allowed = await gateSignIn(env, body.oauthReqInfo, { trusted: body.trustedSite, phone: peeked });
       if (allowed?.kind !== "unknown") {
         await audit(env.OAUTH_KV, { event: "refused", host: gate.host, clientId: oauthReq.clientId, accountRef: ref, reason: "phone_not_allowed" });
-        return jsonError(UNAVAILABLE_MESSAGE, { status: 403, code: "another_app_unavailable", headers });
+        const refused = allowed?.kind === "refused" ? allowed : { message: UNAVAILABLE_MESSAGE, status: 403, code: "another_app_unavailable" };
+        return jsonError(refused.message, { status: refused.status, code: refused.code, headers });
       }
       if (ref && !(await takeConnection(env.OAUTH_KV, ref)).allowed) {
         await audit(env.OAUTH_KV, { event: "refused", host: gate.host, clientId: oauthReq.clientId, accountRef: ref, reason: "rate_limited" });
