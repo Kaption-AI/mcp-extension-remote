@@ -20,7 +20,7 @@
  */
 
 import { handleFilesRequest } from "./media-links";
-import OAuthProvider, { getOAuthApi, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
+import OAuthProvider, { getOAuthApi, type OAuthProviderOptions, type TokenExchangeCallbackOptions } from "@cloudflare/workers-oauth-provider";
 import { BRAND_ICON_PATH, brandIconResponse } from "./brand-icon";
 import { ROBOTS_PATH, robotsResponse } from "./robots";
 import { GLAMA_CLAIM_PATHS, glamaClaimResponse } from "./glama-claim";
@@ -476,14 +476,7 @@ outerApp.get("/ext/connections", async (c) => {
   if (userIds.length === 0) return unauthorizedConnections();
   try {
     const helpers = oauthApi(c.env);
-    const [lists, usage] = await Promise.all([
-      Promise.all(userIds.map((userId) => listConnections(helpers, c.env.OAUTH_KV, userId))),
-      // mcp-usage-accounting.REPORT.2 — this month's calls per connection; the list never fails over it.
-      monthUsageByConnection(c.env, userIds, Date.now()).catch((e: any) => {
-        console.error("[connections] usage failed:", e?.message || e);
-        return null;
-      }),
-    ]);
+    const { lists, usage } = await accountConnections(c.env, helpers, userIds, (p) => c.executionCtx.waitUntil(p));
     const connections = lists
       .flat()
       .sort((a, b) => b.connectedAt - a.connectedAt)
@@ -718,9 +711,7 @@ async function mergedLedgers(env: Env, userIds: string[], month: string) {
 }
 
 /** mcp-usage-accounting.REPORT.2 — this month's calls per connection, for Connected apps. */
-async function monthUsageByConnection(env: Env, userIds: string[], now: number) {
-  const month = monthOf(now);
-  const { rows } = await mergedLedgers(env, userIds, month);
+function usageByConnection(rows: DayRow[], month: string) {
   const byConnection = new Map<string, { month: string; calls: number; ok: number }>();
   for (const row of rows) {
     const entry = byConnection.get(row.connection) ?? { month, calls: 0, ok: 0 };
@@ -729,6 +720,40 @@ async function monthUsageByConnection(env: Env, userIds: string[], now: number) 
     byConnection.set(row.connection, entry);
   }
   return { month, byConnection };
+}
+
+/**
+ * connections-none.READ.1-3 — the accounts' connections and their usage. Listing them is a KV `list` per account, and the
+ * extension asks for every account with nothing connected, so the ledger (read here anyway) remembers "none". Without a
+ * ledger answer the connections are listed as always and only the usage is missing.
+ */
+async function accountConnections(env: Env, helpers: ReturnType<typeof oauthApi>, userIds: string[], waitUntil: (p: Promise<unknown>) => void) {
+  const month = monthOf(Date.now());
+  const parts = await Promise.all(
+    userIds.map(async (userId) => {
+      let view: { rows: DayRow[]; none: boolean } | null = null;
+      try {
+        view = await ledgerFor(env, userId).connectionsView(month);
+      } catch (e: any) {
+        console.error("[connections] usage failed:", e?.message || e);
+      }
+      if (view?.none) return { list: [], rows: view.rows };
+      const askedAt = Date.now();
+      const list = await listConnections(helpers, env.OAUTH_KV, userId);
+      if (view && list.length === 0) {
+        waitUntil(
+          Promise.resolve(ledgerFor(env, userId).nothingConnected(askedAt)).catch((e: any) =>
+            console.error("[connections] none not saved:", e?.message || e),
+          ),
+        );
+      }
+      return { list, rows: view?.rows ?? null };
+    }),
+  );
+  return {
+    lists: parts.map((p) => p.list),
+    usage: parts.every((p) => p.rows) ? usageByConnection(parts.flatMap((p) => p.rows ?? []), month) : null,
+  };
 }
 
 outerApp.options("/ext/usage", () => new Response(null, { status: 204, headers: USAGE_CORS }));
@@ -1638,7 +1663,7 @@ export function anotherAppRegistration(env: Pick<Env, "OAUTH_KV">) {
   };
 }
 
-export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, env?: Pick<Env, "OAUTH_KV">): OAuthProviderOptions<Env> {
+export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, env?: Pick<Env, "OAUTH_KV"> & Partial<Pick<Env, "USAGE_LEDGER">>): OAuthProviderOptions<Env> {
   return {
     apiHandlers: {
       "/sse": sseHandler as any,
@@ -1673,7 +1698,17 @@ export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, en
     // client registration dying at 90 — are what forced people to reconnect.
     refreshTokenTTL: undefined,
     clientRegistrationTTL: undefined,
-    tokenExchangeCallback: connectionLifetimeCallback,
+    tokenExchangeCallback: async (options: TokenExchangeCallbackOptions) => {
+      // connections-none.CONNECT.1-2 — before the app gets its token, so Connected apps lists it from the first look.
+      if ((options.grantType as string) === "authorization_code" && env?.USAGE_LEDGER) {
+        try {
+          await ledgerFor({ USAGE_LEDGER: env.USAGE_LEDGER }, options.userId).connectionMade();
+        } catch (e: any) {
+          console.error("[connections] none not cleared:", e?.message || e);
+        }
+      }
+      return connectionLifetimeCallback(options);
+    },
     defaultHandler: defaultHandler as any,
   } as OAuthProviderOptions<Env>;
 }
