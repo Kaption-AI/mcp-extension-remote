@@ -69,6 +69,8 @@ export interface SqlLike {
 }
 
 const LEDGER_SCHEMA = [
+  // connections-none.STORE.1 — one row: when the account was last seen with no connection, and when one was last made.
+  `CREATE TABLE IF NOT EXISTS conn_none (id INTEGER PRIMARY KEY, none_at INTEGER NOT NULL, made_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS usage_hour (
      hour INTEGER NOT NULL, path TEXT NOT NULL, conn TEXT NOT NULL, tool TEXT NOT NULL, kind TEXT NOT NULL,
      outcome TEXT NOT NULL, latency TEXT NOT NULL, calls INTEGER NOT NULL, repeats INTEGER NOT NULL DEFAULT 0,
@@ -162,6 +164,11 @@ export interface UseAnswer {
   reason?: "limit" | "cap";
 }
 
+/** connections-none.STORE.2 — how long "nothing connected" is believed. */
+export const NONE_TTL_MS = DAY_MS;
+/** connections-none.STORE.3 — KV can miss a new connection for a while, so an empty list proves nothing this soon after one. */
+export const NONE_GUARD_MS = 10 * 60_000;
+
 /** The ledger's storage logic, independent of the Durable Object runtime. */
 export class LedgerStore {
   /** mcp-overage-billing.LEDGER — extra actions and bill marks, in the same storage (same transactions). */
@@ -206,6 +213,38 @@ export class LedgerStore {
         c.connection, c.path, c.app, seen, seen, c.client ?? null,
       );
     }
+  }
+
+  private connNone(): { noneAt: number; madeAt: number } {
+    const row = this.sql.exec(`SELECT none_at, made_at FROM conn_none WHERE id = 1`).toArray()[0];
+    return { noneAt: Number(row?.none_at) || 0, madeAt: Number(row?.made_at) || 0 };
+  }
+
+  private setConnNone(noneAt: number, madeAt: number): void {
+    this.sql.exec(
+      `INSERT INTO conn_none (id, none_at, made_at) VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET none_at = excluded.none_at, made_at = excluded.made_at`,
+      noneAt, madeAt,
+    );
+  }
+
+  /** connections-none.STORE.2, STORE.4 — a recent "none", with no cloud call recorded since. */
+  nothingConnected(now: number): boolean {
+    const { noneAt } = this.connNone();
+    if (!noneAt || now - noneAt >= NONE_TTL_MS) return false;
+    return this.sql.exec(`SELECT 1 AS x FROM conn WHERE path = 'cloud' AND last_at >= ? LIMIT 1`, noneAt).toArray().length === 0;
+  }
+
+  /** connections-none.STORE.3 — an empty list asked for at `askedAt`; ignored when a connection was made around then. */
+  noteNothingConnected(askedAt: number): void {
+    const { madeAt } = this.connNone();
+    if (madeAt && askedAt - madeAt < NONE_GUARD_MS) return;
+    this.setConnNone(askedAt, madeAt);
+  }
+
+  /** connections-none.CONNECT.1 */
+  noteConnectionMade(now: number): void {
+    this.setConnNone(0, now);
   }
 
   /** mcp-usage-accounting.LOCAL.6 — true the first time a batch id is seen (and remembers it). */
@@ -855,6 +894,21 @@ export class UsageLedger extends DurableObject<Env> {
     const kally = this.store.kallyCounts();
     const rows = this.store.monthRows(month).filter((r) => kally || r.connection !== KALLY_CONNECTION);
     return { rows, connections: this.store.connections(), since: this.store.since(), uncharged: this.meter.uncharged(month), test: this.meter.isTest(month) };
+  }
+
+  /** connections-none.READ.1 — the month's rows for Connected apps, and whether the account is known to have none. */
+  async connectionsView(month: string, now = Date.now()): Promise<{ rows: DayRow[]; none: boolean }> {
+    return { rows: (await this.report(month)).rows, none: this.store.nothingConnected(now) };
+  }
+
+  /** connections-none.STORE.3 */
+  async nothingConnected(askedAt: number): Promise<void> {
+    this.store.noteNothingConnected(askedAt);
+  }
+
+  /** connections-none.CONNECT.1 */
+  async connectionMade(now = Date.now()): Promise<void> {
+    this.store.noteConnectionMade(now);
   }
 
   async hours(from: number, to: number): Promise<Record<string, unknown>[]> {

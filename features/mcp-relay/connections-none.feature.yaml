@@ -1,0 +1,26 @@
+feature:
+  name: connections-none
+  product: mcp-relay
+  description: >
+    GET /ext/connections did one KV `list` per account on every request, and most accounts have nothing connected. The
+    account's usage ledger, which the route reads anyway, now remembers "nothing connected" so those requests skip KV.
+
+components:
+  STORE:
+    description: What the usage ledger remembers.
+    requirements:
+      1: One row per account holds when it was last seen with no connection and when a connection was last made.
+      2: '"Nothing connected" is believed for 24 hours, then the connections are listed again.'
+      3: An empty list asked for within 10 minutes of a new connection is not remembered (KV can miss a fresh key).
+      4: A cloud call recorded since the note was written ends it.
+  READ:
+    description: GET /ext/connections.
+    requirements:
+      1: An account known to have nothing connected answers an empty list with no KV list.
+      2: An account with connections is listed from KV every time, as before.
+      3: When the ledger does not answer, the connections are listed as before and only the usage is missing.
+  CONNECT:
+    description: A new connection.
+    requirements:
+      1: The first token exchange of any connection, whatever sign-in page made it, removes the note before the app gets its token.
+      2: A failure to remove it is logged and never stops the sign-in.

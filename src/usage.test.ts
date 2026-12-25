@@ -527,6 +527,75 @@ describe("usage routes", () => {
     expect(listed.connections).toEqual([expect.objectContaining({ id: grantId, usage: { month: "2026-10", calls: 2, ok: 1 } })]);
   });
 
+  describe("an account with nothing connected (connections-none)", () => {
+    const setup = async () => {
+      const relay = createRelay();
+      const account = (await deriveAccountRef(PHONE, PHONE_REF_SECRET))!;
+      const list = vi.spyOn(relay.kv, "list");
+      const ask = async () => {
+        const headers = { Authorization: `Bearer ${await kaptionJwt(PHONE)}` };
+        list.mockClear();
+        const body = (await (await relay.call("/ext/connections", { headers })).json()) as { connections: { id: string }[] };
+        return { ids: body.connections.map((c) => c.id), lists: list.mock.calls.length };
+      };
+      const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+      return { relay, account, ask, later };
+    };
+
+    it("lists KV once, then not again for a day (READ.1, STORE.2)", async () => {
+      const { ask, later } = await setup();
+      const first = await ask();
+      expect(first.ids).toEqual([]);
+      expect(first.lists).toBeGreaterThan(0);
+      later(23 * HOUR_MS);
+      expect(await ask()).toEqual({ ids: [], lists: 0 });
+      later(HOUR_MS);
+      expect((await ask()).lists).toBeGreaterThan(0);
+    });
+
+    it("shows a new connection at the next look, and keeps listing (CONNECT.1, READ.2)", async () => {
+      const { relay, account, ask } = await setup();
+      await ask();
+      const tokens = await connect(relay, await register(relay, "Claude"), account);
+      const grantId = grantRefFromToken(tokens.access_token)!.grantId;
+      expect((await ask()).ids).toEqual([grantId]);
+      const again = await ask();
+      expect(again.ids).toEqual([grantId]);
+      expect(again.lists).toBeGreaterThan(0);
+    });
+
+    it("does not believe an empty list soon after a sign-in (STORE.3)", async () => {
+      const { relay, account, ask, later } = await setup();
+      const ledger = relay.ledgers.get(`usage:${account}`);
+      await ledger.connectionMade();
+      await ask();
+      expect((await ask()).lists).toBeGreaterThan(0);
+      later(10 * 60_000);
+      await ask();
+      expect((await ask()).lists).toBe(0);
+    });
+
+    it("a cloud call recorded since ends it (STORE.4)", async () => {
+      const { relay, account, ask, later } = await setup();
+      await ask();
+      later(1000);
+      await relay.ledgers.get(`usage:${account}`).record([cell({ hour: Date.UTC(2026, 9, 30, 15), connection: "grant-x" })]);
+      expect((await ask()).lists).toBeGreaterThan(0);
+    });
+
+    it("a ledger that fails hides nothing and stops no sign-in (READ.3, CONNECT.2)", async () => {
+      const { relay, account, ask } = await setup();
+      (relay.env as { USAGE_LEDGER: unknown }).USAGE_LEDGER = {
+        idFromName: (n: string) => n,
+        get: () => new Proxy({}, { get: () => async () => Promise.reject(new Error("ledger down")) }),
+      };
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const tokens = await connect(relay, await register(relay, "Claude"), account);
+      expect((await ask()).ids).toEqual([grantRefFromToken(tokens.access_token)!.grantId]);
+      errors.mockRestore();
+    });
+  });
+
   it("records a local batch once and refuses invalid or oversized batches (LOCAL.5-8)", async () => {
     const relay = createRelay();
     const headers = { Authorization: `Bearer ${await kaptionJwt(PHONE)}`, "Content-Type": "application/json" };
