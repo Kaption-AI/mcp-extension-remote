@@ -185,15 +185,15 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
     expect(goLeaves("chatgpt")).toBe(false);
     // The only navigation away is gated by goLeaves, after the opener is dropped (SAFETY.1).
     expect(goFlowSrc.match(/window\.location\.replace\(/g)).toHaveLength(1);
-    expect(goFlowSrc).toContain("if (goLeaves(going)) window.location.replace(goDestination(going, start.origin, data.masked));");
-    expect(goFlowSrc.indexOf("window.opener = null")).toBeLessThan(goFlowSrc.indexOf("if (goLeaves(going))"));
+    expect(goFlowSrc).toContain("if (goLeaves(going, viaPlugin)) window.location.replace(goDestination(going, start.origin, data.masked, viaPlugin));");
+    expect(goFlowSrc.indexOf("window.opener = null")).toBeLessThan(goFlowSrc.indexOf("if (goLeaves(going, viaPlugin))"));
     // CHATGPT.8 — the page still tries the silent copy, and shows the steps once the code is remembered.
     expect(goFlowSrc).toContain("navigator.clipboard?.writeText(address)");
-    expect(page).toContain('const chatgptSteps = go === "chatgpt" && state === "ready";');
+    expect(page).toContain('const chatgptSteps = go === "chatgpt" && state === "ready" && !plugin;');
     expect(page).toContain("{chatgptSteps && <ChatgptSteps");
     expect(page).toContain('chatgptSteps ? t("connect.chatgpt_title")');
     // "Opening ChatGPT…" would be untrue: only a page that leaves says it.
-    expect(page).toContain('go && state === "ready" && goLeaves(go) &&');
+    expect(page).toContain('go && state === "ready" && goLeaves(go, plugin) &&');
   });
 
   it("mcp-connect-flow.CHATGPT.8 the title, the intro and the address with Copy address", () => {
@@ -239,7 +239,7 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
   });
 
   it("mcp-connect-flow.CHATGPT.12, KPI.4 the remember line names the app, never more", () => {
-    expect(goFlowSrc).toContain("JSON.stringify({ code, v2: true, app: going })");
+    expect(goFlowSrc).toContain("JSON.stringify({ code, v2: true, app: going, ...(goPlugin(start.search) ? { plugin: true } : {}) })");
     expect(rememberLogLine("chatgpt")).toBe("[connect_v2] remember ok app=chatgpt");
     expect(rememberLogLine("claude")).toBe("[connect_v2] remember ok app=claude");
     expect(rememberLogLine("+15551230123")).toBe("[connect_v2] remember ok");

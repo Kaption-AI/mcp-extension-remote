@@ -32,6 +32,8 @@ const ID_BYTES = RANDOM_BYTES + 4 + 1 + MAC_BYTES;
 export const SETUP_ID_LENGTH = 40;
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const FLAG_PREVIEW = 1;
+/** mcp-chatgpt-plugin.COLD.7 — made by the sign-in page itself, for one opening of it. */
+const FLAG_PLUGIN = 2;
 
 function b32encode(bytes: Uint8Array): string {
   let bits = 0;
@@ -85,18 +87,20 @@ export interface SetupIdInfo {
   expiresAt: number;
   /** Made with ?preview=1: works while MCP_SETUP_ID is "off" (testing on the live relay). */
   preview: boolean;
+  /** mcp-chatgpt-plugin.COLD.7 — made for a ChatGPT plugin sign-in: no address carries it, so its claim is not kept for good. */
+  plugin: boolean;
 }
 
 /** SETUP_ID.3 — a new ID, signed by the relay. */
-export async function mintSetupId(secret: string, options: { now?: number; preview?: boolean } = {}): Promise<SetupIdInfo> {
+export async function mintSetupId(secret: string, options: { now?: number; preview?: boolean; plugin?: boolean } = {}): Promise<SetupIdInfo> {
   const now = options.now ?? Date.now();
   const bytes = new Uint8Array(ID_BYTES);
   bytes.set(crypto.getRandomValues(new Uint8Array(RANDOM_BYTES)), 0);
   new DataView(bytes.buffer).setUint32(RANDOM_BYTES, Math.floor(now / 1000));
-  bytes[RANDOM_BYTES + 4] = options.preview ? FLAG_PREVIEW : 0;
+  bytes[RANDOM_BYTES + 4] = (options.preview ? FLAG_PREVIEW : 0) | (options.plugin ? FLAG_PLUGIN : 0);
   bytes.set(await mac(secret, bytes.slice(0, ID_BYTES - MAC_BYTES)), ID_BYTES - MAC_BYTES);
   const createdAt = Math.floor(now / 1000) * 1000;
-  return { id: b32encode(bytes), createdAt, expiresAt: createdAt + SETUP_ID_TTL_SECONDS * 1000, preview: !!options.preview };
+  return { id: b32encode(bytes), createdAt, expiresAt: createdAt + SETUP_ID_TTL_SECONDS * 1000, preview: !!options.preview, plugin: !!options.plugin };
 }
 
 /** SETUP_ID.3 — the ID's facts when the relay signed it (any case accepted), else null. Says nothing about expiry. */
@@ -117,6 +121,7 @@ export async function readSetupId(secret: string, raw: unknown): Promise<SetupId
     createdAt,
     expiresAt: createdAt + SETUP_ID_TTL_SECONDS * 1000,
     preview: (bytes[RANDOM_BYTES + 4] & FLAG_PREVIEW) !== 0,
+    plugin: (bytes[RANDOM_BYTES + 4] & FLAG_PLUGIN) !== 0,
   };
 }
 
@@ -261,7 +266,7 @@ async function readSetup(deps: SetupDeps, id: string): Promise<SetupRecord | nul
 
 async function writeSetup(deps: SetupDeps, info: SetupIdInfo, record: SetupRecord): Promise<void> {
   const now = deps.now?.() ?? Date.now();
-  if (record.phone) {
+  if (record.phone && !info.plugin) {
     // SETUP_CLAIM.4 — claimed: for good.
     await deps.kv.put(setupKey(info.id), await sealState(record, CLAIMED_SEAL_SECONDS, deps.secret));
     return;

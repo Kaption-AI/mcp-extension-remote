@@ -68,6 +68,13 @@ export interface Env {
    * lookup / claim APIs answer either way (nothing reaches them unless the website or the app use them).
    */
   MCP_SETUP_ID?: string;
+  /** mcp-chatgpt-plugin.RELAY.1 — "on": a ChatGPT link that asks for Kaption's plugin (Kaption's flag makes them) goes there. */
+  MCP_CHATGPT_PLUGIN?: string;
+  /**
+   * mcp-chatgpt-plugin.COLD.3 — the setup sign-in for Connect pressed in ChatGPT with no Kaption code in the browser — "on" for
+   * everyone; unset or "off" only for a browser that opened /setup/chatgpt?preview=1; "kill" for nobody.
+   */
+  MCP_CHATGPT_SETUP?: string;
   /** mcp.RELAY_FILES.3 (Kaption-AI monorepo) — the private R2 bucket holding large files behind download links. */
   FILES?: R2Bucket;
   /** mcp.RELAY_FILES — uploads, links and their totals (MediaFiles Durable Object). */

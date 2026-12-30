@@ -106,6 +106,7 @@ import { rateLimitHeaders, tooManyRequests } from "./rate-limit";
 import { UNCOUNTED_TOOLS, withUsageHeaders } from "./weekly-usage";
 import { LANG_COOKIE, LANG_HEADER, getT, languageCookie, normalizeLanguage, readCookie, resolveLanguage } from "../app/i18n";
 import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupAuthorizeInfo } from "./setup-routes";
+import { PLAIN_ADDRESS_PARAM, plainAddress } from "./chatgpt-plugin";
 
 // Re-export Durable Objects so the wrapper can re-export them for wrangler
 export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
@@ -1940,6 +1941,8 @@ function createRouter(nextHandler: WorkerHandler) {
       ? await setupAuthorizeInfo(url, env.EPHEMERAL_STATE_SECRET)
       : null;
     const setupId = setupInfo?.id ?? null;
+    // mcp-chatgpt-plugin.COLD.2 — also read before `resource` is made canonical.
+    const plain = url.pathname === "/authorize" && plainAddress(url);
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
     // mcp-group-admin.BUSINESS.2 — group-admin gate, counters, circuit breaker, and settings endpoints.
@@ -2010,6 +2013,8 @@ function createRouter(nextHandler: WorkerHandler) {
             newUrl.searchParams.delete("_setup");
             newUrl.searchParams.delete("_ref");
             if (setupId) newUrl.searchParams.set("_setup", setupId);
+            newUrl.searchParams.delete(PLAIN_ADDRESS_PARAM);
+            if (plain) newUrl.searchParams.set(PLAIN_ADDRESS_PARAM, "1");
             // mcp-connect-flow.SETUP_ID.7-8 — the website's language becomes the page's (unless the app asked for one),
             // and its install click id reaches the page's install links.
             if (setupInfo?.lang && !newUrl.searchParams.get("lang")) newUrl.searchParams.set("lang", setupInfo.lang);
