@@ -1,0 +1,50 @@
+feature:
+  name: claude-directory
+  product: mcp-relay
+  description: >
+    /mcp/claude-directory, the address for Anthropic's Claude Directory listing. The directory does not accept tools that
+    send, post, invite or order through a personal session when the platform has a business API for it. This address
+    lists none of them. The /mcp address, its tools and its existing connections are unchanged.
+
+components:
+  ADDRESS:
+    description: The address and its sign-in.
+    requirements:
+      1: /mcp/claude-directory is served by its own handler. /mcp and /sse answer as before.
+      2: Its protected-resource metadata names this address. Sign-ins for it are bound to the server's one resource, <origin>/mcp, like /sse and /mcp?setup=.
+      3: The token of a connection made here is the same kind /mcp issues. What limits this address is its tool list, not the token.
+  SESSION:
+    description: MCP sessions.
+    requirements:
+      1: Its sessions live in their own Durable Object class, so a session id from one address cannot be continued on the other.
+      2: No interactive cards, no API app approval links and no suggested prompts, because each can lead to a send.
+      3: The relay room tells both kinds of session when the account's features change.
+  TOOLS:
+    description: What is listed.
+    requirements:
+      1: The tools come from an allowlist. A tool added to the relay later is not here until it is added to the list.
+      2: Every tool left out has a written reason; the allowlist and that list together cover every cloud tool.
+      3: A call is checked again on the server before it is relayed, whatever the client sent.
+  SCHEDULE:
+    description: Scheduled messages.
+    requirements:
+      1: Only messages sent by Kaption's own number through the WhatsApp Business Cloud API; the descriptions say so.
+      2: The relay always sets mode "bot", also when it was left out, on create, update, delete, list and get.
+      3: Any other mode, the actions of local messages, attachments and quoted replies never reach the extension.
+  SETTINGS:
+    description: Kaption's settings.
+    requirements:
+      1: Settings whose id starts with "sending." cannot be changed from this address.
+  RECORDINGS:
+    description: Call recordings (read only).
+    requirements:
+      1: The tool says that recording starts only after the user says yes, that Kaption does not notify the other people on the call, and that the user must tell them and get their consent.
+      2: The text changes only together with what the app does (kaptionai call-recording.CONSENT).
+  HELP:
+    description: Guides.
+    requirements:
+      1: kaption_help lists and reads guides; it does not return suggested prompts.
+  CONSENT:
+    description: The sign-in page.
+    requirements:
+      1: For this address, Full access says that messages are scheduled from Kaption's number, never the user's, in the 15 languages of the page.

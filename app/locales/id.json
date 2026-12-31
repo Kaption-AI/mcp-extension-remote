@@ -226,6 +226,7 @@
   "perm.level_read_detail": "Membaca, mencari, dan meringkas",
   "perm.level_organize_detail": "Juga label, Daftar, catatan, pengingat. Tidak pernah mengirim",
   "perm.level_full_detail": "Juga mengirim dan menjadwalkan, dalam batas Anda",
+  "perm.level_full_detail_directory": "Juga menjadwalkan pesan yang dikirim oleh nomor WhatsApp Business Kaption, bukan nomor Anda",
   "perm.which_chats": "Chat mana",
   "perm.scope_all": "Semua kecuali chat tersembunyi",
   "perm.scope_lists": "Hanya Daftar ini",

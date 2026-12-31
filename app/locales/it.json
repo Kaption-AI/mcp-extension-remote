@@ -226,6 +226,7 @@
   "perm.level_read_detail": "Legge, cerca e riassume",
   "perm.level_organize_detail": "Anche etichette, Liste, note, promemoria. Non invia mai",
   "perm.level_full_detail": "Invia e programma anche, entro i tuoi limiti",
+  "perm.level_full_detail_directory": "Programma anche messaggi inviati dal numero WhatsApp Business di Kaption, mai dal tuo",
   "perm.which_chats": "Quali chat",
   "perm.scope_all": "Tutto tranne le chat nascoste",
   "perm.scope_lists": "Solo queste Liste",

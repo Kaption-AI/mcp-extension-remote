@@ -103,6 +103,8 @@ export default async function AuthorizePage({
       const phone = await peekConnectCode(connectDeps(env), remembered);
       rememberedFor = phone ? maskPhone(phone) : null;
       if (phone && oauthReqInfo) consent = await consentFor(env, phone, lang).catch(() => null);
+      // claude-directory.CONSENT.1 — only the relay sets _directory.
+      if (consent && params._directory === "1") consent = { ...consent, directory: true };
     }
     if (oauthReqInfo) ({ name: appName, destination, unknownHost } = await clientInfo(env, oauthReqInfo));
     if (!setupId && oauthReqInfo && !unknownHost) {

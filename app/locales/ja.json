@@ -226,6 +226,7 @@
   "perm.level_read_detail": "閲覧、検索、要約",
   "perm.level_organize_detail": "ラベル、リスト、メモ、リマインダーも。送信はしません",
   "perm.level_full_detail": "上限の範囲で送信と予約送信も",
+  "perm.level_full_detail_directory": "Kaption の WhatsApp Business 番号から送るメッセージの予約も（あなたの番号からは送信しません）",
   "perm.which_chats": "どのチャット",
   "perm.scope_all": "非表示のチャット以外すべて",
   "perm.scope_lists": "これらのリストのみ",

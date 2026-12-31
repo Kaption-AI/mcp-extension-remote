@@ -51,6 +51,7 @@ export default function ConsentPermissions({
   trialDays,
   trialUsed,
   permissionsV2 = false,
+  directory = false,
   onChange,
 }: {
   variant: ConsentVariant;
@@ -61,6 +62,8 @@ export default function ConsentPermissions({
   trialUsed: boolean;
   /** mcp-connection-permissions.V2.4-1 — MCP_PERMISSIONS_V2 on for the account; false: today's page, unchanged. */
   permissionsV2?: boolean;
+  /** claude-directory.CONSENT.1 — connecting /mcp/claude-directory, which never sends from the user's number. */
+  directory?: boolean;
   onChange: (choice: ConsentChoice) => void;
 }) {
   const { t } = useI18n();
@@ -176,7 +179,7 @@ export default function ConsentPermissions({
           </button>
         ))}
       </div>
-      <p className="text-xs text-neutral-400 mt-1.5">{t(`perm.level_${level}_detail`)}</p>
+      <p className="text-xs text-neutral-400 mt-1.5">{t(directory && level === "full" ? "perm.level_full_detail_directory" : `perm.level_${level}_detail`)}</p>
       <p className="text-[13px] text-neutral-400 mt-3 mb-1">{t("perm.which_chats")}</p>
       <div className="flex flex-col text-[13.5px] text-neutral-200">
         <label className="flex items-center gap-2.5 min-h-[30px]">

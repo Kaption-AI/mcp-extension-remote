@@ -27,6 +27,11 @@
         "name": "MCP_OBJECT",
         "class_name": "RelayMCP"
       },
+      // claude-directory.SESSION.1 — sessions of /mcp/claude-directory, apart from /mcp's.
+      {
+        "name": "CLAUDE_DIRECTORY_MCP",
+        "class_name": "ClaudeDirectoryMCP"
+      },
       {
         "name": "RELAY_ROOM",
         "class_name": "RelayRoom"
@@ -96,6 +101,10 @@
     {
       "tag": "v5",
       "new_sqlite_classes": ["ApiKeys"]
+    },
+    {
+      "tag": "v6",
+      "new_sqlite_classes": ["ClaudeDirectoryMCP"]
     }
   ],
 

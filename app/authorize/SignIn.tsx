@@ -32,6 +32,8 @@ export interface ConsentProps {
   trialUsed: boolean;
   /** mcp-connection-permissions.V2.4-1 — MCP_PERMISSIONS_V2 on for the account: masking starts off. */
   permissionsV2?: boolean;
+  /** claude-directory.CONSENT.1 */
+  directory?: boolean;
 }
 
 export default function SignIn({
@@ -210,6 +212,7 @@ export default function SignIn({
             trialEnds={consent!.trialEnds}
             trialUsed={consent!.trialUsed}
             permissionsV2={consent!.permissionsV2 === true}
+            directory={consent!.directory === true}
             onChange={setChoice}
           />
         )}

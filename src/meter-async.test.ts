@@ -24,6 +24,7 @@ import {
   type LeaseItem,
 } from "./meter";
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({ RelayMCP: { serveSSE: () => ({ fetch: async () => new Response("sse") }), serve: () => ({ fetch: async () => new Response("mcp") }) } }));
 vi.mock("./relay-room", () => ({ RelayRoom: class RelayRoom {} }));
 vi.mock("./deployment-chain", () => ({ DeploymentChainDO: class DeploymentChainDO {} }));

@@ -7,6 +7,7 @@ import { SignJWT } from "jose";
 
 const state = vi.hoisted(() => ({ env: {} as any, cookies: new Map<string, string>(), logs: [] as string[], pending: [] as Promise<unknown>[] }));
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({
   RelayMCP: {
     serveSSE: () => ({ fetch: async () => new Response("sse") }),
@@ -200,6 +201,12 @@ describe("mcp-chatgpt-plugin.COLD Connect pressed in ChatGPT without a Kaption c
     // No address named: the relay can't tell, so today's page.
     expect(plainAddress(new URL(`${ORIGIN}/authorize`))).toBe(false);
     expect((await open(relay, { resource: null, extra: "&_plain=1" })).setupId).toBeNull();
+  });
+
+  it("mcp-chatgpt-plugin.COLD.2 the Claude Directory address is not the plugin's: today's page", async () => {
+    const relay = createRelay(ON);
+    expect((await open(relay, { resource: `${ORIGIN}/mcp/claude-directory` })).setupId).toBeNull();
+    expect((await open(relay, { resource: `${ORIGIN}/mcp` })).setupId).not.toBeNull();
   });
 
   it("mcp-chatgpt-plugin.COLD.3 off: only a preview browser; kill: nobody; the setup sign-in's own kill switch also counts", async () => {

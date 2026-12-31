@@ -226,6 +226,7 @@
   "perm.level_read_detail": "Okur, arar ve özetler",
   "perm.level_organize_detail": "Etiketler, Listeler, notlar, hatırlatıcılar da. Asla göndermez",
   "perm.level_full_detail": "Sınırlarınız içinde gönderir ve planlar da",
+  "perm.level_full_detail_directory": "Kaption'ın WhatsApp Business numarasından gönderilen mesajları da planlar, asla sizin numaranızdan göndermez",
   "perm.which_chats": "Hangi sohbetler",
   "perm.scope_all": "Gizli sohbetler hariç hepsi",
   "perm.scope_lists": "Yalnızca bu Listeler",

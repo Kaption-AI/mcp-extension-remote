@@ -226,6 +226,7 @@
   "perm.level_read_detail": "Lê, busca e resume",
   "perm.level_organize_detail": "Também etiquetas, Listas, notas e lembretes. Nunca envia",
   "perm.level_full_detail": "Também envia e agenda, dentro dos seus limites",
+  "perm.level_full_detail_directory": "Também agenda mensagens enviadas pelo número do WhatsApp Business da Kaption, nunca pelo seu",
   "perm.which_chats": "Quais conversas",
   "perm.scope_all": "Tudo, menos as conversas ocultas",
   "perm.scope_lists": "Só estas Listas",
