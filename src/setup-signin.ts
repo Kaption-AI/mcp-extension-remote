@@ -119,17 +119,19 @@ export async function pollSetupSignIn(
   if (taken.status !== "approved") return { ok: false, status: 410, error: "setup_expired" };
   const accountRef = await deriveAccountRef(taken.phone, env.PHONE_REF_SECRET);
   if (!accountRef) return { ok: false, status: 410, error: "setup_expired" };
+  // mcp-chatgpt-plugin.COLD.8 — started in ChatGPT, not on the website.
+  const source = (await readSetupId(env.EPHEMERAL_STATE_SECRET, taken.setupId))?.plugin ? "chatgpt_plugin" : "website";
   try {
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       // mcp-connect-source.RELAY.1 — a setup-ID address: started on the website.
-      metadata: { label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: DEFAULT_CONNECTION_LIFETIME, setup: true, source: "website" },
+      metadata: { label: `WhatsApp ${accountRef.slice(0, 13)}`, lifetime: DEFAULT_CONNECTION_LIFETIME, setup: true, source },
       props: { accountRef, connectionLifetime: DEFAULT_CONNECTION_LIFETIME },
       request,
       scope: request.scope,
       userId: accountRef,
     });
     reportSetup({ env, waitUntil }, "oauth_completed", taken.via, taken.facts);
-    logConnectionSource("website");
+    logConnectionSource(source);
     return { ok: true, status: "done", redirectTo };
   } catch {
     console.error(`[setup] OAuth completion failed for ${sanitizeAccountRefForLog(accountRef)}`);

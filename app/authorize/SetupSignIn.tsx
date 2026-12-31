@@ -102,12 +102,15 @@ export default function SetupSignIn({
   setupId,
   oauthReqInfo,
   setupRef = null,
+  cold = false,
   fallback,
 }: {
   setupId: string;
   oauthReqInfo: string;
   /** SETUP_ID.8 — the website's install click id, for the install links. */
   setupRef?: string | null;
+  /** mcp-chatgpt-plugin.COLD.6 — the ID lasts for this opening only: when it stops working, reloading makes a new one. */
+  cold?: boolean;
   /** SETUP_SIGNIN.5 — today's Kaption code field. */
   fallback: React.ReactNode;
 }) {
@@ -274,7 +277,7 @@ export default function SetupSignIn({
     return (
       <div className={card} data-testid="setup-expired">
         <h1 className="text-xl mb-2 text-neutral-50">{t(phase === "expired" ? "setup.expired_title" : "setup.error_title")}</h1>
-        <p className="text-sm text-neutral-400 mb-6 leading-relaxed">{t(phase === "expired" ? "setup.expired_body" : "setup.error_body")}</p>
+        <p className="text-sm text-neutral-400 mb-6 leading-relaxed">{t(phase === "expired" && !cold ? "setup.expired_body" : "setup.error_body")}</p>
         <button type="button" className="text-sm text-green-400 hover:underline" onClick={() => setShowFallback(true)}>
           {t("setup.have_kaption_code")}
         </button>

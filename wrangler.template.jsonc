@@ -171,6 +171,13 @@
     // with /setup/claude?preview=1 (testing). "kill": none. Making IDs and the claim API answer either way.
     // Owner 2026-12-04 ("merge it and switch it on"): "on". Rollback: "off".
     "MCP_SETUP_ID": "on",
+    // mcp-chatgpt-plugin.RELAY.1 — "on": a /connect?app=chatgpt&go=1&plugin=1 link goes to Kaption's ChatGPT plugin.
+    // Only Kaption's MCP_CHATGPT_PLUGIN flag makes those links (off for everyone but the owner's numbers), so "on"
+    // changes nothing by itself. "off": those links show the manual steps.
+    "MCP_CHATGPT_PLUGIN": "on",
+    // mcp-chatgpt-plugin.COLD.3 — Connect pressed in ChatGPT without a Kaption code: "on" shows Install Kaption, then
+    // approve, to everyone. "off": only browsers that opened /setup/chatgpt?preview=1 (testing). "kill": nobody.
+    "MCP_CHATGPT_SETUP": "off",
     // mcp.RELAY_FILES.1 — "off": download_media calls offer no download links (the extension answers file-too-large,
     // reason relay-no-links). Kill switch; needs the FILES bucket above.
     "MEDIA_LINKS": "on",
