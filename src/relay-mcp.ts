@@ -115,12 +115,34 @@ export class RelayMCP extends McpAgent<Env> {
   /** api-mode.FLAG.1 — whether API mode is on for this session's account (asked once, at init). */
   private apiModeOn = false;
 
+  /** claude-directory.SESSION.2 — false on the Claude Directory address: no cards, API app links or suggested prompts. */
+  protected readonly fullSurface: boolean = true;
+
+  /** The tools this address may register (claude-directory.TOOLS.1 lists fewer). */
+  protected surfaceTools(): readonly ToolDefinition[] {
+    return CLOUD_TOOLS;
+  }
+
+  /** A tool as this address lists it. */
+  protected surfaceTool(tool: ToolDefinition): ToolDefinition {
+    return tool;
+  }
+
+  /** A call as this address lets it through, or why not. */
+  protected surfaceCall(_name: string, args: Record<string, unknown>): { args: Record<string, unknown> } | { refused: string } {
+    return { args };
+  }
+
+  private toolNamed(name: string): ToolDefinition {
+    return this.surfaceTools().find((t) => t.name === name)!;
+  }
+
   async init() {
     // mcp-apps-cards.FLAG.1 — asked before the tools are registered, so the first tools/list already says it.
     this.cardsOn = await this.checkCards();
     // mcp.CLOUD_RELAY.6 — registers same ten tools; relays to RelayRoom, never executes locally
     // mcp-manage-kaption.LIST.2 — the manage tools only while this account's extension said so (refreshManageVisibility).
-    for (const tool of CLOUD_TOOLS) {
+    for (const tool of this.surfaceTools()) {
       if (MANAGE_TOOL_FEATURE[tool.name]) continue;
       const registered = this.registerCloudTool(tool);
       this.baseTools.set(tool.name, registered);
@@ -129,7 +151,7 @@ export class RelayMCP extends McpAgent<Env> {
     this.syncAvatarsTool();
     // api-mode.LINK.1, api-mode.FLAG.3 — create_api_app_link only for accounts API mode is on for.
     const apiRef = this.getAccountRef();
-    this.apiModeOn = !!apiRef && (await apiModeOnForAccount(this.env, apiRef).catch(() => false));
+    this.apiModeOn = this.fullSurface && !!apiRef && (await apiModeOnForAccount(this.env, apiRef).catch(() => false));
     if (this.apiModeOn) this.registerApiLinkTool();
     await this.refreshManageVisibility();
     // business-plans.MCP_ASYNC.2 — the session's view of its ledger, seeded in the background (switch on only).
@@ -153,12 +175,14 @@ export class RelayMCP extends McpAgent<Env> {
       },
       // mcp-apps-cards.FLAG.2-3 — the cards page is listed and readable only while the flag is on.
       cards: () => this.cardsOn,
+      prompts: this.fullSurface,
     });
   }
 
   /** mcp-apps-cards.FLAG.1 — MCP_APPS_CARDS for this account's phone; anything that fails is off. */
   private async checkCards(): Promise<boolean> {
     this.cardsCheckedAt = Date.now();
+    if (!this.fullSurface) return false;
     if (String(this.env.MCP_APPS_CARDS ?? "").trim().toLowerCase() !== "flags") return false;
     const accountRef = this.getAccountRef();
     if (!accountRef) return false;
@@ -180,7 +204,7 @@ export class RelayMCP extends McpAgent<Env> {
     this.cardsOn = on;
     for (const [name, registered] of this.cardTools) {
       registered.remove();
-      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      const next = this.registerCloudTool(this.toolNamed(name));
       this.cardTools.set(name, next);
       this.baseTools.set(name, next);
     }
@@ -209,8 +233,9 @@ export class RelayMCP extends McpAgent<Env> {
     }
     this.manageRefreshedAt = Date.now();
     await this.refreshCards().catch(() => undefined);
-    const next = visibleManageTools([features]);
-    syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+    const listed = new Set(this.surfaceTools().map((t) => t.name));
+    const next = new Set([...visibleManageTools([features])].filter((name) => listed.has(name)));
+    syncGatedTools(next, this.manageTools, (name) => this.registerCloudTool(this.toolNamed(name)));
     this.syncReplyTo(replyToVisible([features]));
     // mcp-query-incremental.LIST.4 — said false (stale flags when it connected): the flags worker decides.
     let incremental = queryIncrementalVisible([features]);
@@ -244,7 +269,7 @@ export class RelayMCP extends McpAgent<Env> {
       const registered = this.baseTools.get(name);
       if (!registered) continue;
       registered.remove();
-      const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!);
+      const next = this.registerCloudTool(this.toolNamed(name));
       this.baseTools.set(name, next);
       if (this.cardTools.has(name)) this.cardTools.set(name, next);
     }
@@ -260,7 +285,7 @@ export class RelayMCP extends McpAgent<Env> {
     const registered = this.baseTools.get(QUERY_INCREMENTAL_TOOL);
     if (!registered) return;
     registered.remove();
-    const next = this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === QUERY_INCREMENTAL_TOOL)!);
+    const next = this.registerCloudTool(this.toolNamed(QUERY_INCREMENTAL_TOOL));
     this.baseTools.set(QUERY_INCREMENTAL_TOOL, next);
     if (this.cardTools.has(QUERY_INCREMENTAL_TOOL)) this.cardTools.set(QUERY_INCREMENTAL_TOOL, next);
   }
@@ -277,7 +302,7 @@ export class RelayMCP extends McpAgent<Env> {
       const registered = this.manageTools.get(name);
       if (!registered) continue;
       registered.remove();
-      this.manageTools.set(name, this.registerCloudTool(CLOUD_TOOLS.find((t) => t.name === name)!));
+      this.manageTools.set(name, this.registerCloudTool(this.toolNamed(name)));
     }
   }
 
@@ -372,7 +397,7 @@ export class RelayMCP extends McpAgent<Env> {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
     // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
     // mcp-query-incremental.LIST.1 — query's ids and incremental-sync recipe only while this account said so.
-    const tool = toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn);
+    const tool = this.surfaceTool(toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn));
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);
@@ -399,7 +424,13 @@ export class RelayMCP extends McpAgent<Env> {
           ...(isCard ? cardToolMeta() : {}),
         },
       },
-      async (args: Record<string, unknown>) => {
+      async (input: Record<string, unknown>) => {
+        // claude-directory.TOOLS.3 — checked again here, whatever the listed schema let through.
+        const allowed = this.surfaceCall(tool.name, input);
+        if ("refused" in allowed) {
+          return { content: [{ type: "text" as const, text: `Error: ${allowed.refused}` }], isError: true };
+        }
+        const args = allowed.args;
         const accountRef = this.getAccountRef();
         if (!accountRef) {
           return {

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ env: {} as any, cookies: new Map<string, string>() }));
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({
   RelayMCP: {
     serveSSE: () => ({ fetch: async () => new Response("sse") }),

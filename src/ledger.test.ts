@@ -15,6 +15,7 @@ import { FakeKV } from "./test-support/fake-kv";
 import type { UsageCell } from "./usage";
 import type { Env } from "./types";
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({
   RelayMCP: { serveSSE: () => ({ fetch: async () => new Response("sse") }), serve: () => ({ fetch: async () => new Response("mcp") }) },
 }));

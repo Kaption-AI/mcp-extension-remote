@@ -226,6 +226,7 @@
   "perm.level_read_detail": "閱讀、搜尋與摘要",
   "perm.level_organize_detail": "也可管理標籤、清單、備註與提醒。不會傳送",
   "perm.level_full_detail": "也可傳送與排程，受你的限制約束",
+  "perm.level_full_detail_directory": "也可排程訊息，由 Kaption 的 WhatsApp Business 號碼傳送，絕不使用你的號碼",
   "perm.which_chats": "哪些聊天",
   "perm.scope_all": "除了隱藏聊天以外的全部",
   "perm.scope_lists": "僅這些清單",

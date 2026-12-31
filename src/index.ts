@@ -59,6 +59,8 @@ import {
   type DayRow,
 } from "./usage";
 import { RelayMCP } from "./relay-mcp";
+import { CLAUDE_DIRECTORY_PATH, isDirectoryResource } from "./claude-directory";
+import { ClaudeDirectoryMCP } from "./claude-directory-mcp";
 import { connectionStamp, parsePermissions, setOverride } from "./connection-permissions";
 import { permissionFeaturesFor } from "./consent-permissions";
 import { RelayRoom, ROOM_ACCOUNT_HEADER } from "./relay-room";
@@ -108,7 +110,7 @@ import { LANG_COOKIE, LANG_HEADER, getT, languageCookie, normalizeLanguage, read
 import { isSetupRoute, refuseForeignSetupToken, registerSetupRoutes, setupAuthorizeInfo } from "./setup-routes";
 
 // Re-export Durable Objects so the wrapper can re-export them for wrangler
-export { RelayMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
+export { RelayMCP, ClaudeDirectoryMCP, RelayRoom, DeploymentChainDO, UsageLedger, UsageTotals };
 // mcp.RELAY_FILES — uploads, download links and their totals.
 export { MediaFiles } from "./media-links";
 // otp-guard.STORE.1 — sign-in codes and their counts.
@@ -123,6 +125,10 @@ export { InternalRelay } from "./internal-relay";
 // the OAuthProvider after token validation) flows through correctly.
 const sseHandler = withConnectionProps(RelayMCP.serveSSE("/sse") as unknown as WorkerHandler);
 const mcpHandler = withUsageResponseHeaders(withConnectionProps(RelayMCP.serve("/mcp") as unknown as WorkerHandler));
+// claude-directory.ADDRESS.1, SESSION.1
+const directoryHandler = withUsageResponseHeaders(withConnectionProps(
+  ClaudeDirectoryMCP.serve(CLAUDE_DIRECTORY_PATH, { binding: "CLAUDE_DIRECTORY_MCP" }) as unknown as WorkerHandler,
+));
 
 /**
  * mcp-usage-accounting.RECORD.7 — adds the connection (OAuth grant id) to the session's props, so each call is
@@ -1663,10 +1669,12 @@ export function anotherAppRegistration(env: Pick<Env, "OAUTH_KV">) {
   };
 }
 
-export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, env?: Pick<Env, "OAUTH_KV"> & Partial<Pick<Env, "USAGE_LEDGER">>): OAuthProviderOptions<Env> {
+export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, env?: Pick<Env, "OAUTH_KV"> & Partial<Pick<Env, "USAGE_LEDGER">>, metadataPath = "/mcp"): OAuthProviderOptions<Env> {
   return {
     apiHandlers: {
       "/sse": sseHandler as any,
+      // Before "/mcp": the library takes the first route the path starts with.
+      [CLAUDE_DIRECTORY_PATH]: directoryHandler as any,
       "/mcp": mcpHandler as any,
     },
     authorizeEndpoint: "/authorize",
@@ -1683,7 +1691,7 @@ export function buildOAuthOptions(mcpOrigin: string, defaultHandler: unknown, en
     // path-specific well-known URL.
     scopesSupported: ["kaption:access"],
     resourceMetadata: {
-      resource: `${mcpOrigin}/mcp`,
+      resource: `${mcpOrigin}${metadataPath}`,
       authorization_servers: [mcpOrigin],
       scopes_supported: ["kaption:access"],
       bearer_methods_supported: ["header"],
@@ -1776,7 +1784,7 @@ export function canonicalResource(value: string): string {
     const url = new URL(value);
     if (!MCP_ORIGINS.has(url.origin) || url.hash || url.username || url.password) return value;
     const path = url.pathname.replace(/\/+$/, "");
-    if (path !== "/mcp" && path !== "/sse") return value;
+    if (path !== "/mcp" && path !== "/sse" && path !== CLAUDE_DIRECTORY_PATH) return value;
     return `${url.origin}/mcp`;
   } catch {
     return value;
@@ -1940,6 +1948,8 @@ function createRouter(nextHandler: WorkerHandler) {
       ? await setupAuthorizeInfo(url, env.EPHEMERAL_STATE_SECRET)
       : null;
     const setupId = setupInfo?.id ?? null;
+    // claude-directory.CONSENT.1 — read before `resource` is made canonical, like the setup ID.
+    const fromDirectory = url.pathname === "/authorize" && isDirectoryResource(url.searchParams.get("resource"));
     // mcp-usage-accounting.REPORT.1, LOCAL.5, ADMIN.1
     // business-plans.MCP_LEDGER.10-12 — the local bridge's meter. mcp-usage-ledger.READ.2 — the internal read API.
     // mcp-group-admin.BUSINESS.2 — group-admin gate, counters, circuit breaker, and settings endpoints.
@@ -2009,6 +2019,8 @@ function createRouter(nextHandler: WorkerHandler) {
             // mcp-connect-flow.SETUP_SIGNIN.1 — only the relay names the setup ID (from the signed-by-us ID in resource).
             newUrl.searchParams.delete("_setup");
             newUrl.searchParams.delete("_ref");
+            newUrl.searchParams.delete("_directory");
+            if (fromDirectory) newUrl.searchParams.set("_directory", "1");
             if (setupId) newUrl.searchParams.set("_setup", setupId);
             // mcp-connect-flow.SETUP_ID.7-8 — the website's language becomes the page's (unless the app asked for one),
             // and its install click id reaches the page's install links.
@@ -2051,7 +2063,7 @@ function createRouter(nextHandler: WorkerHandler) {
         if (pageLang.cookie) newResponse.headers.append("Set-Cookie", pageLang.cookie);
         return newResponse;
       },
-    }, env);
+    }, env, url.pathname === `/.well-known/oauth-protected-resource${CLAUDE_DIRECTORY_PATH}` ? CLAUDE_DIRECTORY_PATH : "/mcp");
     const oauthHandler = new OAuthProvider(oauthOptions);
 
     // The library caches its helpers on `env.OAUTH_PROVIDER` the first time a

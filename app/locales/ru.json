@@ -226,6 +226,7 @@
   "perm.level_read_detail": "Читает, ищет и кратко пересказывает",
   "perm.level_organize_detail": "Также метки, списки, заметки, напоминания. Никогда не отправляет",
   "perm.level_full_detail": "Также отправляет и планирует сообщения в пределах ваших лимитов",
+  "perm.level_full_detail_directory": "Также планирует сообщения, которые отправляет номер WhatsApp Business Kaption, а не ваш",
   "perm.which_chats": "Какие чаты",
   "perm.scope_all": "Все, кроме скрытых чатов",
   "perm.scope_lists": "Только эти списки",

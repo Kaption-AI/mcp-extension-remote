@@ -30,6 +30,7 @@ async function switchOff(relay: { kv: FakeKV }) {
 }
 import type { Env } from "./types";
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({
   RelayMCP: {
     serveSSE: () => ({ fetch: async () => new Response("sse") }),

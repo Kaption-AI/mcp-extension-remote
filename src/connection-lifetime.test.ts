@@ -26,6 +26,7 @@ import { VerifyOTPSchema } from "./schemas";
 import type { Env } from "./types";
 import { FakeKV } from "./test-support/fake-kv";
 
+vi.mock("./claude-directory-mcp", () => ({ ClaudeDirectoryMCP: { serve: () => ({ fetch: async () => new Response("directory") }) } }));
 vi.mock("./relay-mcp", () => ({
   RelayMCP: {
     serveSSE: () => ({ fetch: async () => new Response("sse") }),

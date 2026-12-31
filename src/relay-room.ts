@@ -792,8 +792,16 @@ export class RelayRoom extends DurableObject<Env> {
       const gone: string[] = [];
       await Promise.all(Object.keys(watchers).map(async (id) => {
         try {
-          await (namespace.get(namespace.idFromString(id)) as unknown as { refreshManageVisibility(): Promise<unknown> })
-            .refreshManageVisibility();
+          // claude-directory.SESSION.3 — an id belongs to one class only; the other namespace refuses it.
+          let stub: DurableObjectStub;
+          try {
+            stub = namespace.get(namespace.idFromString(id));
+          } catch (e) {
+            const directory = this.env.CLAUDE_DIRECTORY_MCP;
+            if (!directory) throw e;
+            stub = directory.get(directory.idFromString(id));
+          }
+          await (stub as unknown as { refreshManageVisibility(): Promise<unknown> }).refreshManageVisibility();
         } catch {
           gone.push(id);
         }

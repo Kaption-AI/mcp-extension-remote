@@ -162,6 +162,8 @@ export const GUIDE_URI_PREFIX = 'kaption://guide/';
 const LIST_TIMEOUT_MS = 8_000;
 
 export interface ManageResourcesHost {
+  /** claude-directory.HELP.1 — false: no suggested prompts (some of them send). */
+  prompts?: boolean;
   /** The gated tools listed now. */
   visible(): Set<string> | Promise<Set<string>>;
   /** Calls the extension's kaption_help with these arguments and answers its result. */
@@ -282,7 +284,7 @@ export function installManageResources(server: Server, host: ManageResourcesHost
   };
 
   server.setRequestHandler(ListPromptsRequestSchema, async () => {
-    if (!(await host.visible()).has('kaption_help')) return { prompts: [] };
+    if (host.prompts === false || !(await host.visible()).has('kaption_help')) return { prompts: [] };
     try {
       return {
         prompts: (await prompts(LIST_TIMEOUT_MS)).map(p => ({
@@ -297,7 +299,7 @@ export function installManageResources(server: Server, host: ManageResourcesHost
 
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {
     const name = request.params.name;
-    const found = (await host.visible()).has('kaption_help')
+    const found = host.prompts !== false && (await host.visible()).has('kaption_help')
       ? (await prompts()).find(p => p.id === name)
       : undefined;
     if (!found) throw new McpError(ErrorCode.InvalidParams, `Prompt ${name} not found`);

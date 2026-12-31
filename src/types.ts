@@ -5,6 +5,8 @@ import type { UsageLedger, UsageTotals } from "./usage-ledger";
 
 export interface Env {
   MCP_OBJECT: DurableObjectNamespace;
+  /** claude-directory.SESSION.1 — sessions of /mcp/claude-directory. */
+  CLAUDE_DIRECTORY_MCP?: DurableObjectNamespace;
   RELAY_ROOM: DurableObjectNamespace<RelayRoom>;
   DEPLOYMENT_CHAIN: DurableObjectNamespace<DeploymentChainDO>;
   /** mcp-usage-accounting.STORE.1 — one ledger per account. */

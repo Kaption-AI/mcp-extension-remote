@@ -226,6 +226,7 @@
   "perm.level_read_detail": "קורא, מחפש ומסכם",
   "perm.level_organize_detail": "גם תוויות, רשימות, הערות ותזכורות. אף פעם לא שולח",
   "perm.level_full_detail": "גם שולח ומתזמן, בתוך המגבלות שלך",
+  "perm.level_full_detail_directory": "גם מתזמן הודעות שנשלחות מהמספר של Kaption ב-WhatsApp Business, אף פעם לא מהמספר שלך",
   "perm.which_chats": "אילו צ'אטים",
   "perm.scope_all": "הכול חוץ מצ'אטים מוסתרים",
   "perm.scope_lists": "רק הרשימות האלה",

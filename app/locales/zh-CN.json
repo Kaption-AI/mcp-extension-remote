@@ -226,6 +226,7 @@
   "perm.level_read_detail": "阅读、搜索和总结",
   "perm.level_organize_detail": "也可管理标签、列表、备注和提醒。从不发送",
   "perm.level_full_detail": "也可发送和定时发送，受你的限制约束",
+  "perm.level_full_detail_directory": "也可定时发送消息，由 Kaption 的 WhatsApp Business 号码发出，绝不使用你的号码",
   "perm.which_chats": "哪些聊天",
   "perm.scope_all": "除隐藏聊天外的全部",
   "perm.scope_lists": "仅这些列表",
