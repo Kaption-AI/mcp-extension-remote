@@ -1,0 +1,25 @@
+{
+  "name": "kaption-whatsapp",
+  "displayName": "Kaption for WhatsApp",
+  "version": "1.1.0",
+  "description": "Search, summarize and organize your WhatsApp chats, and read voice-note and call transcripts, from Claude. Requires the Kaption extension or desktop app.",
+  "author": {
+    "name": "Kaption AI, LLC",
+    "email": "hello@kaptionai.com",
+    "url": "https://kaptionai.com"
+  },
+  "homepage": "https://kaptionai.com",
+  "documentationUrl": "https://kaptionai.com/mcp/claude-directory/",
+  "supportUrl": "https://mcp.kaptionai.com/support",
+  "privacyPolicyUrl": "https://kaptionai.com/privacy/",
+  "termsOfServiceUrl": "https://kaptionai.com/terms/",
+  "icon": "./assets/logo.png",
+  "license": "Proprietary",
+  "keywords": [
+    "whatsapp",
+    "search",
+    "summaries",
+    "transcription",
+    "productivity"
+  ]
+}
