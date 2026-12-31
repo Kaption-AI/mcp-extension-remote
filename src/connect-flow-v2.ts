@@ -6,6 +6,7 @@
  *   CHATGPT.8-13         /connect?go=1&app=chatgpt remembers the code and stays: the address with Copy, ChatGPT's steps
  *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and a
  *                        plain-text hint.
+ *   mcp-chatgpt-plugin.RELAY.1-3  …&plugin=1 (Kaption's MCP_CHATGPT_PLUGIN): the ChatGPT page leaves for Kaption's plugin.
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
  *   SIGNIN.1-4           What the sign-in page shows in v2.
@@ -32,17 +33,27 @@ export function claudePrefillUrl(address: string): string {
  */
 export const CHATGPT_PLUGINS_URL = "https://chatgpt.com/plugins";
 
+/** mcp-chatgpt-plugin.RELAY.2 — Kaption's published plugin in ChatGPT: one Connect button, no address to paste. */
+export const CHATGPT_PLUGIN_URL = "https://chatgpt.com/plugins/plugin_asdk_app_6ac31b8a40108191a3106c8b9b0c4c58";
+
+/** mcp-chatgpt-plugin.RELAY.1 — a ChatGPT go=1 link that asks for the plugin (the relay's switch still decides). */
+export function goPlugin(search: string): boolean {
+  return goApp(search) === "chatgpt" && new URLSearchParams(search).get("plugin") === "1";
+}
+
 /** CLAUDE.3, CHATGPT.10 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */
-export function goDestination(app: GoApp, origin: string, masked: string | null | undefined): string {
-  return app === "claude" ? claudePrefillUrl(connectorAddress(origin, masked)) : CHATGPT_PLUGINS_URL;
+export function goDestination(app: GoApp, origin: string, masked: string | null | undefined, plugin = false): string {
+  if (app === "claude") return claudePrefillUrl(connectorAddress(origin, masked));
+  return plugin ? CHATGPT_PLUGIN_URL : CHATGPT_PLUGINS_URL;
 }
 
 /**
  * CLAUDE.3, CHATGPT.8 — whether a go=1 page leaves for the app by itself once the code is remembered. Only Claude's:
- * claude.ai takes the address in its link, while ChatGPT has no such form, so its page stays and shows the steps.
+ * claude.ai takes the address in its link, while ChatGPT has no such form, so its page stays and shows the steps —
+ * except through the plugin (mcp-chatgpt-plugin.RELAY.2), which needs no address.
  */
-export function goLeaves(app: GoApp): boolean {
-  return app === "claude";
+export function goLeaves(app: GoApp, plugin = false): boolean {
+  return app === "claude" || plugin;
 }
 
 /** CHATGPT.9 — ChatGPT's three steps, on the go=1 page and on the plain app=chatgpt page alike. */

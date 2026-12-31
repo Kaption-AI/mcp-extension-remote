@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import SignIn from "./SignIn";
 import { CONNECT_COOKIE, connectDeps, maskPhone, peekConnectCode, redirectDestination } from "@/src/connect-code";
@@ -9,6 +9,7 @@ import { unknownSiteHost } from "@/src/another-app";
 import { getServerT } from "../i18n-server";
 import { CONNECT_V2_COOKIE, signInV2 } from "@/src/connect-flow-v2";
 import SetupSignIn from "./SetupSignIn";
+import { CHATGPT_SETUP_PREVIEW_COOKIE, PLAIN_ADDRESS_PARAM, coldSetupId } from "@/src/chatgpt-plugin";
 import { setupScreenFor } from "@/src/setup-signin";
 import { normalizeSetupRef } from "@/src/setup-id";
 import { deriveAccountRef } from "@/src/otp";
@@ -91,6 +92,8 @@ export default async function AuthorizePage({
   let v2 = signInV2(undefined, jar.get(CONNECT_V2_COOKIE)?.value);
   // mcp-connect-flow.SETUP_SIGNIN.1 — a /mcp?setup=<ID> address (the relay set _setup from the signed ID it read).
   let setupId: string | null = null;
+  // mcp-chatgpt-plugin.COLD.1 — the setup ID was made for this opening: reloading the page starts again.
+  let cold = false;
   try {
     const { env } = getCloudflareContext() as unknown as { env: Env };
     v2 = signInV2(env.MCP_CONNECT_SIGNIN_V2, jar.get(CONNECT_V2_COOKIE)?.value);
@@ -104,6 +107,16 @@ export default async function AuthorizePage({
       if (consent && params._directory === "1") consent = { ...consent, directory: true };
     }
     if (oauthReqInfo) ({ name: appName, destination, unknownHost } = await clientInfo(env, oauthReqInfo));
+    if (!setupId && oauthReqInfo && !unknownHost) {
+      setupId = await coldSetupId(env, {
+        destination,
+        plain: params[PLAIN_ADDRESS_PARAM] === "1",
+        remembered: rememberedFor !== null,
+        previewCookie: jar.get(CHATGPT_SETUP_PREVIEW_COOKIE)?.value,
+        ip: (await headers()).get("cf-connecting-ip") || "unknown",
+      }).catch(() => null);
+      cold = setupId !== null;
+    }
   } catch {
     rememberedFor = null;
   }
@@ -120,6 +133,7 @@ export default async function AuthorizePage({
         {setupId && !unknownHost ? (
           <SetupSignIn
             setupId={setupId}
+            cold={cold}
             oauthReqInfo={oauthReqInfo}
             setupRef={typeof params._ref === "string" ? normalizeSetupRef(params._ref) : null}
             fallback={<SignIn oauthReqInfo={oauthReqInfo} loginHint={loginHint} rememberedFor={rememberedFor} appName={appName} destination={destination} unknownHost={unknownHost} v2={v2} consent={consent} />}

@@ -14,7 +14,7 @@ import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { CHATGPT_PLUGINS_URL, CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, type GoApp } from "@/src/connect-flow-v2";
+import { CHATGPT_PLUGINS_URL, CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, goPlugin, type GoApp } from "@/src/connect-flow-v2";
 import ChatgptSteps from "./ChatgptSteps";
 
 const APPS = {
@@ -46,6 +46,8 @@ export default function ConnectPage() {
   const [server, setServer] = useState("https://mcp.kaptionai.com/mcp");
   // mcp-connect-flow.CLAUDE.1 — go=1: waiting for the code, then on to the app.
   const [go, setGo] = useState<GoApp | null>(null);
+  // mcp-chatgpt-plugin.RELAY.2 — the relay agreed to send this ChatGPT page to Kaption's plugin.
+  const [plugin, setPlugin] = useState(false);
   // mcp-connect-flow.CLAUDE.7 — never a dead end: after a few seconds the waiting page also takes the code by hand.
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -117,17 +119,19 @@ export default function ConnectPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // CHATGPT.12 — the app (an enum) lets the relay's remember line tell Claude's page from ChatGPT's.
-        body: JSON.stringify({ code, v2: true, app: going }),
+        body: JSON.stringify({ code, v2: true, app: going, ...(goPlugin(start.search) ? { plugin: true } : {}) }),
       })
         .then(async (res) => {
-          const data = (await res.json()) as { masked?: string; error?: string; errorKey?: string; errorParams?: Record<string, string> };
+          const data = (await res.json()) as { masked?: string; plugin?: boolean; error?: string; errorKey?: string; errorParams?: Record<string, string> };
           if (res.ok && data.masked) {
             const address = connectorAddress(start.origin, data.masked);
             setMasked(data.masked);
             setServer(address);
+            const viaPlugin = going === "chatgpt" && data.plugin === true;
+            setPlugin(viaPlugin);
             setState("ready");
             // CHATGPT.1, 8 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
-            if (going === "chatgpt") {
+            if (going === "chatgpt" && !viaPlugin) {
               try {
                 void navigator.clipboard?.writeText(address).catch(() => undefined);
               } catch {}
@@ -137,7 +141,7 @@ export default function ConnectPage() {
               window.opener = null;
             } catch {}
             // CLAUDE.3 leaves for claude.ai; CHATGPT.8 stays (state ready) and shows the steps.
-            if (goLeaves(going)) window.location.replace(goDestination(going, start.origin, data.masked));
+            if (goLeaves(going, viaPlugin)) window.location.replace(goDestination(going, start.origin, data.masked, viaPlugin));
           } else {
             done = false;
             setPasteOpen(true);
@@ -173,7 +177,7 @@ export default function ConnectPage() {
   const other = appId === "other";
   const app = other ? null : APPS[appId];
   // mcp-connect-flow.CHATGPT.8 — ChatGPT's go=1 page, code remembered: it stays here with the steps.
-  const chatgptSteps = go === "chatgpt" && state === "ready";
+  const chatgptSteps = go === "chatgpt" && state === "ready" && !plugin;
   const errorText = translateError(t, { errorKey: error.key, errorParams: error.params, error: error.text }, "connect.expired");
 
   const copy = async () => {
@@ -198,7 +202,7 @@ export default function ConnectPage() {
             {go === "chatgpt" ? t("connect.chatgpt_working") : go ? t("connect.go_working", { app: APPS[go].name }) : t("connect.working")}
           </p>
         )}
-        {go && state === "ready" && goLeaves(go) && (
+        {go && state === "ready" && goLeaves(go, plugin) && (
           <p className="text-sm text-neutral-400" data-testid="connect-go-opening">{t("connect.go_opening", { app: APPS[go].name })}</p>
         )}
         {state === "failed" && <p className="text-sm text-red-400" role="alert">{errorText}</p>}

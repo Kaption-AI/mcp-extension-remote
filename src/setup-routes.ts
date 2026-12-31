@@ -2,6 +2,7 @@
  * mcp-connect-flow.SETUP_ID, SETUP_CLAIM — the relay's setup-ID endpoints outside OAuth (Hono, like /ext/connect-code):
  *
  *   GET  /setup/claude        SETUP_ID.1  302 → claude.ai's Add custom connector with …/mcp?setup=<new ID>
+ *   GET  /setup/chatgpt       mcp-chatgpt-plugin.COLD.3  302 → Kaption's plugin in ChatGPT
  *   POST /setup               SETUP_ID.2  {id, connectorUrl, claudeUrl, expiresAt}; CORS for kaptionai.com
  *   POST /ext/setup/lookup    SETUP_CLAIM.1  Kaption JWT + {attempt | code} → {app, taken, approved}
  *   POST /ext/setup/claim     SETUP_CLAIM.2-5  Kaption JWT + {attempt | code, connectCode, via} → {app, masked}
@@ -11,6 +12,8 @@
  */
 import type { Hono } from "hono";
 import type { Env } from "./types";
+import { CHATGPT_SETUP_PREVIEW_COOKIE, CHATGPT_SETUP_PREVIEW_MAX_AGE } from "./chatgpt-plugin";
+import { CHATGPT_PLUGIN_URL } from "./connect-flow-v2";
 import { connectDeps, redeemConnectCode } from "./connect-code";
 import { deriveAccountRef, validateJwt } from "./otp";
 import { accountRefsForPhone } from "./phone-alias";
@@ -126,6 +129,15 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
     });
   });
 
+  // mcp-chatgpt-plugin.COLD.3 — to Kaption's plugin in ChatGPT; ?preview=1 lets this browser see the setup sign-in first.
+  app.get("/setup/chatgpt", (c) => {
+    const headers = new Headers({ Location: CHATGPT_PLUGIN_URL, "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+    if (new URL(c.req.url).searchParams.get("preview") === "1") {
+      headers.append("Set-Cookie", `${CHATGPT_SETUP_PREVIEW_COOKIE}=1; Path=/authorize; Max-Age=${CHATGPT_SETUP_PREVIEW_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`);
+    }
+    return new Response(null, { status: 302, headers });
+  });
+
   app.options("/setup", (c) => new Response(null, { status: 204, headers: websiteCors(c.req.header("Origin")) }));
   // SETUP_ID.2 — for a website that builds the claude.ai link itself.
   app.post("/setup", async (c) => {
@@ -228,7 +240,7 @@ export function registerSetupRoutes(app: Hono<{ Bindings: Env }>, origin: (url: 
 
 /** Paths these routes answer (the OAuth router sends them to the outer app). */
 export function isSetupRoute(pathname: string): boolean {
-  return pathname === "/setup" || pathname === "/setup/claude" || pathname === "/ext/setup/lookup" || pathname === "/ext/setup/claim";
+  return pathname === "/setup" || pathname === "/setup/claude" || pathname === "/setup/chatgpt" || pathname === "/ext/setup/lookup" || pathname === "/ext/setup/claim";
 }
 
 /**
