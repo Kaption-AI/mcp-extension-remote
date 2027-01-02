@@ -664,3 +664,100 @@ describe("refresh tokens for Google's apps", () => {
     expect(isGoogleClient(null)).toBe(false);
   });
 });
+
+describe("why a refresh was refused (refresh-failures)", () => {
+  const lines = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.filter(([tag]) => tag === "[refresh-failed]").map(([, json]) => JSON.parse(String(json)) as Record<string, unknown>);
+  const USER = "phone-ref-account-of-the-test";
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  async function connected(name = "ChatGPT") {
+    const relay = createRelay();
+    const clientId = await register(relay, name);
+    const tokens = await connect(relay, { clientId, userId: USER, lifetime: "inactive-90d" });
+    return { relay, clientId, tokens };
+  }
+
+  it("LOG.1 leaves no line when a refresh works", async () => {
+    const { relay, clientId, tokens } = await connected();
+    await refreshOk(relay, clientId, tokens.refresh_token);
+    expect(lines(warn)).toEqual([]);
+  });
+
+  it("REASON.2 tells a replaced connection from one that is simply gone", async () => {
+    const { relay, clientId, tokens } = await connected();
+    const newer = await connect(relay, { clientId, userId: USER, lifetime: "inactive-90d" });
+    await relay.kv.delete(grantOf(tokens.refresh_token));
+    expect((await refresh(relay, clientId, tokens.refresh_token)).status).toBe(400);
+    await relay.kv.delete(grantOf(newer.refresh_token));
+    expect((await refresh(relay, clientId, newer.refresh_token)).status).toBe(400);
+    expect(lines(warn)).toEqual([
+      { reason: "connection-replaced", app: "ChatGPT", status: 400 },
+      { reason: "connection-gone", app: "ChatGPT", status: 400 },
+    ]);
+  });
+
+  it("REASON.1 names stale, malformed, missing, wrong-app and unknown-app refreshes", async () => {
+    const { relay, clientId, tokens } = await connected();
+    const other = await register(relay, "Claude");
+    const ref = grantRefFromToken(tokens.refresh_token)!;
+    await refresh(relay, clientId, `${ref.userId}:${ref.grantId}:wrong-secret`);
+    await refresh(relay, clientId, "not-a-token");
+    await refresh(relay, clientId, "");
+    await refresh(relay, other, tokens.refresh_token);
+    await refresh(relay, "nobody", tokens.refresh_token);
+    expect(lines(warn).map((line) => [line.reason, line.app])).toEqual([
+      ["stale-token", "ChatGPT"],
+      ["malformed-token", "ChatGPT"],
+      ["missing-token", "ChatGPT"],
+      ["other-client", "Claude"],
+      ["unknown-client", "unknown"],
+    ]);
+  });
+
+  it("REASON.3 names an idle connection", async () => {
+    const { relay, clientId, tokens } = await connected();
+    advanceDays(91);
+    const response = await refresh(relay, clientId, tokens.refresh_token);
+    expect(await response.json()).toEqual({ error: "invalid_grant", error_description: IDLE_EXPIRED_DESCRIPTION });
+    expect(lines(warn)).toEqual([{ reason: "idle-expired", app: "ChatGPT", status: 400 }]);
+  });
+
+  it("LOG.2 writes only the fixed words, whatever the request holds", async () => {
+    const relay = createRelay();
+    const clientId = await register(relay, `ChatGPT ${PHONE}`);
+    const secret = "very-secret-value";
+    await refresh(relay, clientId, `${PHONE}:grant-id:${secret}`);
+    const written = JSON.stringify(warn.mock.calls);
+    for (const hidden of [PHONE, secret, "grant-id", clientId]) expect(written).not.toContain(hidden);
+    expect(Object.keys(lines(warn)[0]).sort()).toEqual(["app", "reason", "status"]);
+  });
+
+  it("LOG.3 keeps the provider's answer, and its error, when storage fails", async () => {
+    const broken = async () => {
+      throw new Error("KV unavailable");
+    };
+    const env = { OAUTH_KV: { get: broken, list: broken, put: broken } as unknown as KVNamespace };
+    const call = (forward: () => Promise<Response>) => {
+      const { ctx, settle } = createContext();
+      const request = new Request(`${ORIGIN}/token`, form({ grant_type: "refresh_token", refresh_token: "u:g:s", client_id: "c" }));
+      return handleTokenRequest(request, env, ctx, forward, () => {
+        throw new Error("not needed");
+      }).finally(settle);
+    };
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const refusal = { error: "invalid_grant", error_description: "Grant not found" };
+    const response = await call(async () => Response.json(refusal, { status: 400 }));
+    expect([response.status, await response.json()]).toEqual([400, refusal]);
+    await expect(call(async () => Promise.reject(new Error("provider broke")))).rejects.toThrow("provider broke");
+    quiet.mockRestore();
+    expect(lines(warn)).toEqual([
+      { reason: "connection-gone", app: "unknown", status: 400 },
+      { reason: "exception", app: "unknown", status: 500 },
+    ]);
+  });
+});

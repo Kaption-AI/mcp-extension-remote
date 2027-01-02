@@ -30,6 +30,7 @@ import {
 import { KNOWN_CLIENT_HOSTS } from "./redirect-policy";
 import { connectionSourceFrom, type ConnectionSource } from "./connection-source";
 import { audit, refreshBlocked } from "./another-app";
+import { logRefreshFailure, type RefreshFailure } from "./refresh-failures";
 
 const DAY_SECONDS = 24 * 3600;
 
@@ -273,6 +274,9 @@ export async function handleTokenRequest(
   if (grantType === "refresh_token") {
     const refreshToken = form?.get("refresh_token") ?? "";
     const ref = grantRefFromToken(refreshToken);
+    // refresh-failures.LOG.1, .3
+    const logFailure = (failure: RefreshFailure) =>
+      ctx.waitUntil(logRefreshFailure(env.OAUTH_KV, { clientId: form?.get("client_id"), userId: ref?.userId, ...failure }));
     let verdict: RefreshVerdict = "allow";
     try {
       verdict = await checkRefresh(env.OAUTH_KV, refreshToken);
@@ -286,13 +290,22 @@ export async function handleTokenRequest(
       } catch (error) {
         console.error("[lifetime] revoking an idle connection failed:", error instanceof Error ? error.message : error);
       }
+      logFailure({ status: 400, reason: "idle-expired" });
       return invalidGrant(IDLE_EXPIRED_DESCRIPTION);
     }
     if (verdict === "another-app-off") {
       ctx.waitUntil(audit(env.OAUTH_KV, { event: "refresh_refused", accountRef: ref?.userId, reason: "switch_off" }));
+      logFailure({ status: 400, reason: "app-switched-off" });
       return invalidGrant(ANOTHER_APP_OFF_DESCRIPTION);
     }
-    let response = await forward(request);
+    let response: Response;
+    try {
+      response = await forward(request);
+    } catch (error) {
+      logFailure({ status: 500, reason: "exception" });
+      throw error;
+    }
+    if (!response.ok) logFailure({ status: response.status, response: response.clone() });
     if (response.ok && ref) {
       ctx.waitUntil(recordActivity(env.OAUTH_KV, ref).catch(() => undefined));
       try {
