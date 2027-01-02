@@ -14,7 +14,7 @@ import { connectorAddress } from "@/src/connector-address";
 import { useEffect, useState } from "react";
 import { rich, useI18n } from "../LanguageProvider";
 import { translateError } from "../i18n";
-import { CHATGPT_PLUGINS_URL, CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, goPlugin, type GoApp } from "@/src/connect-flow-v2";
+import { CHATGPT_PLUGINS_URL, CHATGPT_STEP_KEYS, GO_PASTE_AFTER_MS, GO_WAIT_MS, OPENER_MESSAGE, OPENER_ORIGIN, claudePrefillUrl, goApp, goDestination, goLeaves, goPlugin, pluginAsk, PLUGIN_SENT_KEY, type GoApp } from "@/src/connect-flow-v2";
 import ChatgptSteps from "./ChatgptSteps";
 
 const APPS = {
@@ -30,6 +30,14 @@ const APPS = {
     steps: CHATGPT_STEP_KEYS,
   },
 } as const;
+
+/** mcp-chatgpt-plugin.RELAY.5 — when this browser was last sent to the plugin (a time only). Storage can be blocked. */
+function pluginSentAt(): string | null {
+  try { return window.localStorage.getItem(PLUGIN_SENT_KEY); } catch { return null; }
+}
+function markPluginSent(): void {
+  try { window.localStorage.setItem(PLUGIN_SENT_KEY, String(Date.now())); } catch {}
+}
 
 type AppId = keyof typeof APPS;
 /** mcp.ANOTHER_APP.12 — "Connect another app": the same tab, with the address to paste into the app and no Open. */
@@ -73,14 +81,25 @@ export default function ConnectPage() {
         : { key: "connect.no_code", params: { app: APPS[requested === "chatgpt" ? "chatgpt" : "claude"].name } });
       return;
     }
+    // mcp-chatgpt-plugin.RELAY.4 — the oldest ChatGPT links (no go=1) go to the plugin too.
+    const ask = pluginAsk(url.search, pluginSentAt(), Date.now());
     void fetch("/connect/remember", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, ...(ask ? { app: "chatgpt", plugin: ask } : {}) }),
     })
       .then(async (res) => {
-        const data = (await res.json()) as { masked?: string; error?: string; errorKey?: string; errorParams?: Record<string, string> };
+        const data = (await res.json()) as { masked?: string; plugin?: boolean; error?: string; errorKey?: string; errorParams?: Record<string, string> };
         if (res.ok && data.masked) {
+          if (ask && data.plugin === true) {
+            markPluginSent();
+            // SAFETY.1 — chatgpt.com never gets a handle on Kaption's WhatsApp tab.
+            try {
+              window.opener = null;
+            } catch {}
+            window.location.replace(goDestination("chatgpt", url.origin, data.masked, true));
+            return;
+          }
           setMasked(data.masked);
           // mcp.CLOUD_RELAY.19 — one address per WhatsApp number, so a second number is a second connector.
           setServer(connectorAddress(url.origin, data.masked));
@@ -106,6 +125,10 @@ export default function ConnectPage() {
     } catch {}
     // The opener stays until the page leaves: dropping it now would also stop Kaption's tab from setting #c=… here
     // (a disowned window is no longer its opener's to navigate).
+    // mcp-chatgpt-plugin.RELAY.4-5 — read once, on opening. A plugin=1 page counts as sent even before its code arrives:
+    // "Set up manually" can replace it while it waits.
+    const ask = pluginAsk(start.search, pluginSentAt(), Date.now());
+    if (goPlugin(start.search)) markPluginSent();
     let done = false;
     const take = () => {
       if (done) return;
@@ -119,7 +142,7 @@ export default function ConnectPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // CHATGPT.12 — the app (an enum) lets the relay's remember line tell Claude's page from ChatGPT's.
-        body: JSON.stringify({ code, v2: true, app: going, ...(goPlugin(start.search) ? { plugin: true } : {}) }),
+        body: JSON.stringify({ code, v2: true, app: going, ...(ask ? { plugin: ask } : {}) }),
       })
         .then(async (res) => {
           const data = (await res.json()) as { masked?: string; plugin?: boolean; error?: string; errorKey?: string; errorParams?: Record<string, string> };
@@ -129,6 +152,7 @@ export default function ConnectPage() {
             setServer(address);
             const viaPlugin = going === "chatgpt" && data.plugin === true;
             setPlugin(viaPlugin);
+            if (viaPlugin) markPluginSent();
             setState("ready");
             // CHATGPT.1, 8 — Kaption copied it on the click; copying again here is a bonus where the browser allows it.
             if (going === "chatgpt" && !viaPlugin) {

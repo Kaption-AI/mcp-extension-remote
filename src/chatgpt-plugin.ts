@@ -4,6 +4,7 @@
  *
  *   RELAY.1-3   MCP_CHATGPT_PLUGIN: a /connect?app=chatgpt&go=1&plugin=1 link (made only by Kaption's MCP_CHATGPT_PLUGIN
  *               flag) leaves for the plugin's page once the code is remembered. Any other link keeps today's page.
+ *   RELAY.4-5   MCP_CHATGPT_PLUGIN_DEFAULT: older versions' ChatGPT links, without plugin=1, leave for it too.
  *   COLD.1-8    MCP_CHATGPT_SETUP: someone who pressed Connect in ChatGPT with no Kaption code in this browser gets the
  *               setup sign-in (Install Kaption, then approve). The plugin's address is the same for everyone, so it can
  *               carry no setup ID: the relay makes one for that page opening.
@@ -23,6 +24,12 @@ const word = (value: string | undefined) => (value ?? "").trim().toLowerCase();
 /** RELAY.1 — "on" (honours links that ask for the plugin); anything else ignores them, and the page shows the manual steps. */
 export function chatgptPluginOn(envValue: string | undefined): boolean {
   return word(envValue) === "on";
+}
+
+/** RELAY.1, 4 — what the /connect page asked for (pluginAsk): plugin=1 needs the first switch, an older link needs both. */
+export function pluginAllowed(ask: unknown, plugin: string | undefined, byDefault: string | undefined): boolean {
+  if (!chatgptPluginOn(plugin)) return false;
+  return ask === true || (ask === "default" && word(byDefault) === "on");
 }
 
 /** COLD.3 — "on": everyone; "off" or unset: only a preview browser; "kill": nobody. */

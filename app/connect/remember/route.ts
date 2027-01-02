@@ -19,7 +19,7 @@ import type { Env } from "@/src/types";
 import { errorBody, jsonError } from "@/app/i18n";
 import { withHeaders } from "@/src/problem";
 import { rateLimitHeaders, tooManyRequests } from "@/src/rate-limit";
-import { chatgptPluginOn } from "@/src/chatgpt-plugin";
+import { pluginAllowed } from "@/src/chatgpt-plugin";
 import { CONNECT_V2_COOKIE, CONNECT_V2_COOKIE_MAX_AGE, rememberLogLine } from "@/src/connect-flow-v2";
 
 export async function POST(request: Request): Promise<Response> {
@@ -63,8 +63,8 @@ export async function POST(request: Request): Promise<Response> {
     jar.set(CONNECT_V2_COOKIE, "1", { httpOnly: true, secure: true, sameSite: "lax", path: "/authorize", maxAge: CONNECT_V2_COOKIE_MAX_AGE });
     console.log(rememberLogLine(body.app));
   }
-  // mcp-chatgpt-plugin.RELAY.1 — the link asked for the plugin and the relay's switch allows it.
-  const plugin = body.v2 === true && body.app === "chatgpt" && body.plugin === true && chatgptPluginOn(env.MCP_CHATGPT_PLUGIN);
-  if (plugin) console.log("[connect_v2] plugin redirect");
+  // mcp-chatgpt-plugin.RELAY.1, 4 — the page asked for the plugin and the relay's switches allow it.
+  const plugin = body.app === "chatgpt" && pluginAllowed(body.plugin, env.MCP_CHATGPT_PLUGIN, env.MCP_CHATGPT_PLUGIN_DEFAULT);
+  if (plugin) console.log(`[connect_v2] plugin redirect${body.plugin === "default" ? " default" : ""}`);
   return withHeaders(Response.json({ masked: maskPhone(phone), ...(plugin ? { plugin: true } : {}) }), rateLimitHeaders(limit));
 }

@@ -35,7 +35,7 @@ import type { Env } from "./types";
 import { SETUP_MINT_POLICY, readSetupId } from "./setup-id";
 import { SETUP_COOKIE } from "./setup-signin";
 import { CONNECT_COOKIE } from "./connect-code";
-import { CHATGPT_PLUGIN_URL, CHATGPT_PLUGINS_URL, goDestination, goLeaves, goPlugin } from "./connect-flow-v2";
+import { CHATGPT_PLUGIN_URL, CHATGPT_PLUGINS_URL, PLUGIN_SENT_MS, goDestination, goLeaves, goPlugin, pluginAsk } from "./connect-flow-v2";
 import { CHATGPT_SETUP_PREVIEW_COOKIE, chatgptPluginOn, chatgptSetupOn, plainAddress } from "./chatgpt-plugin";
 import AuthorizePage from "@/app/authorize/page";
 import SetupSignIn from "@/app/authorize/SetupSignIn";
@@ -174,6 +174,43 @@ describe("mcp-chatgpt-plugin.RELAY the ChatGPT page leaves for the plugin", () =
       state.cookies.clear();
       const code = await connectCode(relay, PHONE, "ABCD2345");
       const response = await relay.call("/connect/remember", json({ code, v2: true, app, plugin }));
+      expect(response.status).toBe(200);
+      expect((await response.json() as any).plugin).toBe(expected);
+      expect(state.cookies.get(CONNECT_COOKIE)).toBe(code);
+    }
+  });
+
+  it("mcp-chatgpt-plugin.RELAY.4-5 older links ask by default; Set up manually, right after the plugin, doesn't; other apps never do", () => {
+    const now = 1_800_000_000_000;
+    for (const old of ["?app=chatgpt&go=1", "?app=chatgpt&go=1&lang=es", "?app=chatgpt"]) {
+      expect(pluginAsk(old, null, now)).toBe("default");
+      expect(pluginAsk(old, "garbage", now)).toBe("default");
+      expect(pluginAsk(old, String(now - 1000), now)).toBeNull();
+      expect(pluginAsk(old, String(now - PLUGIN_SENT_MS), now)).toBe("default");
+    }
+    expect(pluginAsk("?app=chatgpt&go=1&plugin=1", String(now - 1000), now)).toBe(true);
+    for (const other of ["?app=other", "?app=claude&go=1", "?app=claude", "?app=other&plugin=1", "?app=claude&go=1&plugin=1", ""]) {
+      expect(pluginAsk(other, null, now)).toBeNull();
+    }
+  });
+
+  it("mcp-chatgpt-plugin.RELAY.4 older links need both switches, and other apps never get the plugin", async () => {
+    for (const [main, byDefault, body, expected] of [
+      ["on", "on", { v2: true, app: "chatgpt", plugin: "default" }, true],
+      ["on", "on", { app: "chatgpt", plugin: "default" }, true],
+      ["on", "off", { v2: true, app: "chatgpt", plugin: "default" }, undefined],
+      ["on", undefined, { v2: true, app: "chatgpt", plugin: "default" }, undefined],
+      ["off", "on", { v2: true, app: "chatgpt", plugin: "default" }, undefined],
+      ["on", "off", { v2: true, app: "chatgpt", plugin: true }, true],
+      ["on", "on", { v2: true, app: "chatgpt" }, undefined],
+      ["on", "on", { app: "other", plugin: "default" }, undefined],
+      ["on", "on", { v2: true, app: "claude", plugin: "default" }, undefined],
+      ["on", "on", {}, undefined],
+    ] as const) {
+      const relay = createRelay({ MCP_CHATGPT_PLUGIN: main, MCP_CHATGPT_PLUGIN_DEFAULT: byDefault });
+      state.cookies.clear();
+      const code = await connectCode(relay, PHONE, "ABCD2345");
+      const response = await relay.call("/connect/remember", json({ code, ...body }));
       expect(response.status).toBe(200);
       expect((await response.json() as any).plugin).toBe(expected);
       expect(state.cookies.get(CONNECT_COOKIE)).toBe(code);

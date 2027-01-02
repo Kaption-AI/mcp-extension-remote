@@ -72,6 +72,8 @@ export interface Env {
   MCP_SETUP_ID?: string;
   /** mcp-chatgpt-plugin.RELAY.1 — "on": a ChatGPT link that asks for Kaption's plugin (Kaption's flag makes them) goes there. */
   MCP_CHATGPT_PLUGIN?: string;
+  /** mcp-chatgpt-plugin.RELAY.4 — "on": ChatGPT links without plugin=1 (Kaption before 0.99.80) go to the plugin too. */
+  MCP_CHATGPT_PLUGIN_DEFAULT?: string;
   /**
    * mcp-chatgpt-plugin.COLD.3 — the setup sign-in for Connect pressed in ChatGPT with no Kaption code in the browser — "on" for
    * everyone; unset or "off" only for a browser that opened /setup/chatgpt?preview=1; "kill" for nobody.
