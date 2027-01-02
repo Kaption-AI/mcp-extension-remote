@@ -7,6 +7,7 @@
  *                        (three, Plugins → + → Add custom MCP server), Open ChatGPT Plugins in a new tab, and a
  *                        plain-text hint.
  *   mcp-chatgpt-plugin.RELAY.1-3  …&plugin=1 (Kaption's MCP_CHATGPT_PLUGIN): the ChatGPT page leaves for Kaption's plugin.
+ *   mcp-chatgpt-plugin.RELAY.4-5  The same for older versions' links without plugin=1 (MCP_CHATGPT_PLUGIN_DEFAULT).
  *   FLAG.3               Only the flag-on extension makes go=1 links; the new sign-in screens show only to a browser that
  *                        came through one (the kaption_connect_v2 cookie) or with MCP_CONNECT_SIGNIN_V2 = "on".
  *   SIGNIN.1-4           What the sign-in page shows in v2.
@@ -39,6 +40,22 @@ export const CHATGPT_PLUGIN_URL = "https://chatgpt.com/plugins/plugin_asdk_app_6
 /** mcp-chatgpt-plugin.RELAY.1 — a ChatGPT go=1 link that asks for the plugin (the relay's switch still decides). */
 export function goPlugin(search: string): boolean {
   return goApp(search) === "chatgpt" && new URLSearchParams(search).get("plugin") === "1";
+}
+
+/**
+ * mcp-chatgpt-plugin.RELAY.4-5 — Kaption before 0.99.80 makes ChatGPT links without plugin=1; they go to the plugin too.
+ * Newer versions' "Set up manually" makes the very same link, after this browser was sent to the plugin. So a browser
+ * sent there within the hour gets the manual steps: that keeps a second number, and workspaces that block plugins, working.
+ */
+export const PLUGIN_SENT_KEY = "kaption_chatgpt_plugin_sent";
+export const PLUGIN_SENT_MS = 60 * 60_000;
+
+/** What /connect asks the relay for: true (the link says plugin=1), "default" (an older link), or null (the manual page). */
+export function pluginAsk(search: string, sentAt: string | null, now: number): true | "default" | null {
+  if (new URLSearchParams(search).get("app") !== "chatgpt") return null;
+  if (goPlugin(search)) return true;
+  const age = now - Number(sentAt ?? NaN);
+  return age >= 0 && age < PLUGIN_SENT_MS ? null : "default";
 }
 
 /** CLAUDE.3, CHATGPT.10 — the app's page for a go=1 page once the code is remembered (the number's own address, CLOUD_RELAY.19). */

@@ -184,6 +184,9 @@
     // Only Kaption's MCP_CHATGPT_PLUGIN flag makes those links (off for everyone but the owner's numbers), so "on"
     // changes nothing by itself. "off": those links show the manual steps.
     "MCP_CHATGPT_PLUGIN": "on",
+    // mcp-chatgpt-plugin.RELAY.4 — "on": ChatGPT links without plugin=1 (Kaption before 0.99.80) go to the plugin too,
+    // except in a browser sent there within the hour ("Set up manually"). "off": those links show the manual steps.
+    "MCP_CHATGPT_PLUGIN_DEFAULT": "on",
     // mcp-chatgpt-plugin.COLD.3 — Connect pressed in ChatGPT without a Kaption code: "on" shows Install Kaption, then
     // approve, to everyone. "off": only browsers that opened /setup/chatgpt?preview=1 (testing). "kill": nobody.
     "MCP_CHATGPT_SETUP": "off",

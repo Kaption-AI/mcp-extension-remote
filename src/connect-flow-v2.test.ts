@@ -66,7 +66,13 @@ describe("mcp-connect-flow.CLAUDE.3, CHATGPT.10 the go=1 page's destination", ()
 
   it("mcp-connect-flow.SAFETY.1 the page drops its opener and tells only WhatsApp Web that it opened", () => {
     expect(OPENER_ORIGIN).toBe("https://web.whatsapp.com");
-    const page = readFileSync(path.resolve(__dirname, "../app/connect/page.tsx"), "utf8");
+    const whole = readFileSync(path.resolve(__dirname, "../app/connect/page.tsx"), "utf8");
+    const split = whole.indexOf("function goFlow");
+    // Every way out of the page drops the opener first: the links without go=1, then the go=1 flow.
+    const plain = whole.slice(0, split);
+    expect(plain.indexOf("window.opener = null")).toBeGreaterThan(0);
+    expect(plain.indexOf("window.location.replace(")).toBeGreaterThan(plain.indexOf("window.opener = null"));
+    const page = whole.slice(split);
     const posted = page.indexOf("window.opener?.postMessage(OPENER_MESSAGE, OPENER_ORIGIN)");
     const dropped = page.indexOf("window.opener = null");
     const left = page.indexOf("window.location.replace(goDestination(");
@@ -239,7 +245,7 @@ describe("mcp-connect-flow.CHATGPT.8-13 ChatGPT's go=1 page stays and shows the 
   });
 
   it("mcp-connect-flow.CHATGPT.12, KPI.4 the remember line names the app, never more", () => {
-    expect(goFlowSrc).toContain("JSON.stringify({ code, v2: true, app: going, ...(goPlugin(start.search) ? { plugin: true } : {}) })");
+    expect(goFlowSrc).toContain("JSON.stringify({ code, v2: true, app: going, ...(ask ? { plugin: ask } : {}) })");
     expect(rememberLogLine("chatgpt")).toBe("[connect_v2] remember ok app=chatgpt");
     expect(rememberLogLine("claude")).toBe("[connect_v2] remember ok app=claude");
     expect(rememberLogLine("+15551230123")).toBe("[connect_v2] remember ok");
