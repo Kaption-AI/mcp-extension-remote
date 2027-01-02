@@ -15,6 +15,7 @@
     "deploy": "npm run build:worker && npm run build:config && npx wrangler deploy",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:built-pages": "node scripts/smoke-built-pages.mjs",
     "dev:files": "wrangler dev -c dev/wrangler.files-dev.jsonc --port 8787 --persist-to .wrangler/files-dev",
     "e2e:media-links": "node scripts/e2e-media-links.mjs"
   },
@@ -25,7 +26,7 @@
     "ai": "^6.0.116",
     "hono": "^4.12.30",
     "jose": "^6.2.1",
-    "next": "16.4.1",
+    "next": "16.5.3",
     "react": "^19",
     "react-dom": "^19",
     "zod": "^3.23.8"
@@ -33,7 +34,7 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.8.30",
     "@cloudflare/workers-types": "^5.20261006.1",
-    "@opennextjs/cloudflare": "1.20.12",
+    "@opennextjs/cloudflare": "1.21.2",
     "@types/node": "^24.0.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -42,7 +43,7 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.6.3",
     "vitest": "^3.1.0",
-    "wrangler": "4.148.0"
+    "wrangler": "4.160.1"
   },
   "overrides": {
     "path-to-regexp": "8.4.2",

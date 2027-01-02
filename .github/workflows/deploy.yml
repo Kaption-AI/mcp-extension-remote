@@ -52,6 +52,10 @@ jobs:
         env:
           NODE_ENV: production
 
+      # Before hashing and signing: a bundle whose pages don't open is never deployed.
+      - name: Open the built pages
+        run: npm run test:built-pages
+
       - name: Compute full build manifest and hash
         run: |
           BUILD_HASH=$(node scripts/create-build-manifest.mjs .open-next .open-next/build-manifest.json)
@@ -117,8 +121,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # The lockfile's wrangler: the version that served the pages in the check above.
         run: >-
-          npx --yes --package wrangler@4.128.0 wrangler deploy
+          npx --no-install wrangler deploy
           --secrets-file /tmp/openai-review-secrets.json
 
       - name: Remove temporary review secrets file
