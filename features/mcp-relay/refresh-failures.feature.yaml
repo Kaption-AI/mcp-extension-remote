@@ -1,0 +1,20 @@
+feature:
+  name: refresh-failures
+  product: mcp-relay
+  description: >
+    AI apps sometimes ask people to reconnect and nothing recorded why. Each refused token refresh now leaves one log
+    line with the reason. Answers to the apps do not change.
+
+components:
+  REASON:
+    description: Why a refresh was refused.
+    requirements:
+      1: The reason is one of a fixed list, worked out from the OAuth library's own fixed descriptions; anything else is "other".
+      2: A connection that is gone is "connection-replaced" when the account still has one from the same app, else "connection-gone".
+      3: Kaption's own refusals (90 idle days, an app switched off) have their own reasons.
+  LOG:
+    description: The line.
+    requirements:
+      1: One line per refused refresh, with the reason, the app's general name and the HTTP status. Successful refreshes leave none.
+      2: Never a token, phone number, account id, connection id, client id, or text from the request or the answer.
+      3: It is written after the answer and a failure to write it never changes the answer.
