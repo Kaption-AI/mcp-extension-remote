@@ -24,3 +24,24 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: "false"
         run: node scripts/e2e-media-links.mjs --sizes 21
+
+  # Opens the pages of the built Cloudflare bundle: a build can pass and still answer 500 on every page.
+  built-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Render local wrangler config
+        env:
+          KAPTIONAI_LOCAL_DEV: "1"
+        run: npm run build:config
+      - name: Build OpenNext worker
+        env:
+          NODE_ENV: production
+        run: npm run build:worker
+      - name: Open the built pages
+        run: npm run test:built-pages
