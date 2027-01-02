@@ -11,7 +11,7 @@ components:
     description: Which sessions are ChatGPT's.
     requirements:
       1: A session is ChatGPT's when its clientInfo normalizes to chatgpt or its OAuth registration's app is ChatGPT.
-      2: A session whose clientInfo or registration names Codex is never ChatGPT's. A lookup that fails means no.
+      2: The Codex app is never ChatGPT - a registration that names Codex, or a clientInfo that starts with codex. An ordinary ChatGPT chat says "openai-mcp (Codex)" and is ChatGPT. A lookup that fails means no.
       3: It is decided when the session starts and again when its initialize request arrives, before the first tools/list.
       4: The Claude Directory address never has it.
   ATTACH:

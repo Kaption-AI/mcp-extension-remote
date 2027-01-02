@@ -16,9 +16,13 @@ import type { ToolDefinition } from "./tools";
 import type { Env } from "./types";
 import { normalizeCloudApp } from "./usage";
 
-/** DETECT.1-2 — ChatGPT, by the session's clientInfo or its OAuth registration. Codex is another app: never. */
+/**
+ * DETECT.1-2 — ChatGPT, by the session's clientInfo or its OAuth registration. An ordinary ChatGPT chat calls its tools as
+ * "openai-mcp (Codex)" (seen in a real chat, 2027-01-01), so that word alone says nothing: only a registration named
+ * Codex, or a client that is itself Codex ("codex-mcp-client"), is the Codex app.
+ */
 export function isChatGptSession(clientName: string | null | undefined, oauthName: string | null | undefined): boolean {
-  if (/codex/i.test(`${clientName ?? ""} ${oauthName ?? ""}`)) return false;
+  if (/codex/i.test(oauthName ?? "") || /^\s*codex/i.test(clientName ?? "")) return false;
   return normalizeMcpClient(clientName, "", "cloud").mcpClient === "chatgpt" || normalizeCloudApp(oauthName) === "ChatGPT";
 }
 

@@ -110,12 +110,16 @@ describe("chatgpt-files.DETECT", () => {
     expect(isChatGptSession("openai-mcp", null)).toBe(true);
     expect(isChatGptSession("ChatGPT", null)).toBe(true);
     expect(isChatGptSession(null, "ChatGPT")).toBe(true);
+    // What an ordinary ChatGPT chat really sends with a tool call (live test, 2027-01-01).
+    expect(isChatGptSession("openai-mcp (Codex)", "ChatGPT")).toBe(true);
+    expect(isChatGptSession("openai-mcp (Codex)", null)).toBe(true);
+    expect(isChatGptSession("codex-mcp-client", "ChatGPT")).toBe(false);
     for (const [name, oauth] of OTHERS) expect(isChatGptSession(name, oauth), `${name}/${oauth}`).toBe(false);
     expect(isChatGptSession(null, null)).toBe(false);
   });
 
   it("DETECT.3 — known from initialize alone, from the registration alone, and after the session was evicted", async () => {
-    for (const s of [await session("openai-mcp"), await session("x", { oauth: "ChatGPT" }), await session("openai-mcp", { rehydrate: true })]) {
+    for (const s of [await session("openai-mcp"), await session("x", { oauth: "ChatGPT" }), await session("openai-mcp (Codex)", { oauth: "ChatGPT" }), await session("openai-mcp", { rehydrate: true })]) {
       expect((await s.tools()).send_message.inputSchema.properties.file).toBeDefined();
     }
   });
