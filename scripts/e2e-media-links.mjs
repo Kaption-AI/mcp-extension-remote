@@ -116,6 +116,16 @@ const main = startServer(8787);
 const short = startServer(8788, 8);
 try {
   await Promise.all([main.ready(), short.ready()]);
+  // chatgpt-files.DOWNLOAD.1 — small files (one part, and two parts) through the connector's own link code.
+  for (const size of [1234, 11 * MiB]) {
+    const body = randomBytes(size);
+    const link = await (await fetch(`${main.url}/dev/small-link`, { method: "POST", body })).json();
+    const dl = join(work, `small-${size}.bin`);
+    const codes = [curl(link.download_url, dl), curl(link.download_url, "/dev/null"), curl(link.download_url, "/dev/null"), curl(link.download_url, "/dev/null")];
+    const ok = codes.join() === "200,200,200,410" && (await shaFile(dl)) === sha(body) && link.sha256 === sha(body) && link.expires_in > 3590;
+    console.log(JSON.stringify({ smallLink: size, codes, ok }));
+    if (!ok) throw new Error(`small link of ${size} bytes failed`);
+  }
   for (const mb of sizesMB) {
     const size = Math.round(mb * MiB) + 123;
     const path = join(work, `in-${mb}.bin`);

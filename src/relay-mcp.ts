@@ -17,6 +17,7 @@ import {
 import { NO_ACCOUNT_TEXT, toolErrorText } from "./tool-errors";
 import { connectionStamp as readConnectionStamp, PERMISSION_REFUSAL_CODE, relayRefusal, type ConnectionStamp } from "./connection-permissions";
 import { INLINE_FILE_TOOLS, scrubInlineMedia } from "./media-scrub";
+import { chatGptFilesEnabled, FILE_PARAM_TOOLS, isChatGptSession, linkInsteadOfBytes, toolForChatGpt, withChatGptFile } from "./chatgpt-files";
 import { takeUsageNotice } from "./usage-notice";
 import type { Env } from "./types";
 import { gatePhoneWithAlias, manageFeaturesWithAlias, meteringPhoneWithAlias, relayWithAliasSettled } from "./phone-alias";
@@ -112,6 +113,8 @@ export class RelayMCP extends McpAgent<Env> {
   private sendLimitsOn = false;
   /** mcp-apps-cards.AVATAR.1 — the card-only picture tool, registered only while the flag is on. */
   private avatarsTool: { remove(): void } | null = null;
+  /** chatgpt-files.DETECT.1 — this session is ChatGPT (and the switch is on): `file` is listed, downloads answer links. */
+  private chatGptFilesOn = false;
   /** api-mode.FLAG.1 — whether API mode is on for this session's account (asked once, at init). */
   private apiModeOn = false;
 
@@ -141,6 +144,7 @@ export class RelayMCP extends McpAgent<Env> {
     // mcp-apps-cards.FLAG.1 — asked before the tools are registered, so the first tools/list already says it.
     this.cardsOn = await this.checkCards();
     // mcp.CLOUD_RELAY.6 — registers same ten tools; relays to RelayRoom, never executes locally
+    this.chatGptFilesOn = await this.checkChatGptFiles();
     // mcp-manage-kaption.LIST.2 — the manage tools only while this account's extension said so (refreshManageVisibility).
     for (const tool of this.surfaceTools()) {
       if (MANAGE_TOOL_FEATURE[tool.name]) continue;
@@ -177,6 +181,38 @@ export class RelayMCP extends McpAgent<Env> {
       cards: () => this.cardsOn,
       prompts: this.fullSurface,
     });
+  }
+
+  /** chatgpt-files.DETECT.1-2 — whether this session is ChatGPT's; anything that fails is no. */
+  private async checkChatGptFiles(): Promise<boolean> {
+    if (!this.fullSurface || !chatGptFilesEnabled(this.env)) return false;
+    try {
+      const client = await this.sessionClient();
+      const accountRef = this.getAccountRef();
+      if (accountRef) await this.appName(accountRef);
+      return isChatGptSession(client?.name, this.oauthClientName);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * chatgpt-files.DETECT.3 — a new session registers its tools before the client says its name. The agent hands the
+   * initialize request here before answering it, so the first tools/list is already right.
+   */
+  override async setInitializeRequest(request: Parameters<McpAgent<Env>["setInitializeRequest"]>[0]): Promise<void> {
+    await super.setInitializeRequest(request);
+    const on = await this.checkChatGptFiles();
+    if (on === this.chatGptFilesOn) return;
+    this.chatGptFilesOn = on;
+    for (const name of [...FILE_PARAM_TOOLS, ...INLINE_FILE_TOOLS]) {
+      const listed = this.baseTools.has(name) ? this.baseTools : this.manageTools.has(name) ? this.manageTools : null;
+      if (!listed) continue;
+      listed.get(name)!.remove();
+      const next = this.registerCloudTool(this.toolNamed(name));
+      listed.set(name, next);
+      if (this.cardTools.has(name)) this.cardTools.set(name, next);
+    }
   }
 
   /** mcp-apps-cards.FLAG.1 — MCP_APPS_CARDS for this account's phone; anything that fails is off. */
@@ -397,7 +433,9 @@ export class RelayMCP extends McpAgent<Env> {
     // mcp-reply-to.LIST.1 — reply_to (and send_message's sentence about it) only while this account said so.
     // mcp-manage-send-limits.FLAG.2 — the settings tools' Confirm-step sentence only while this account said so.
     // mcp-query-incremental.LIST.1 — query's ids and incremental-sync recipe only while this account said so.
-    const tool = this.surfaceTool(toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn));
+    const listed = this.surfaceTool(toolForSendLimits(toolForListing(queryForListing(canonical, this.incrementalOn), this.replyOn), this.sendLimitsOn));
+    // chatgpt-files.ATTACH.1 — the file field and the link wording only for ChatGPT.
+    const tool = this.chatGptFilesOn ? toolForChatGpt(listed) : listed;
     const isPlans = tool.name === "kaption_plans";
     // mcp-apps-cards.FLAG.2-3, DATA.4 — fixed for this registration: a flag change re-registers the tool.
     const isCard = this.cardsOn && isCardTool(tool.name);
@@ -562,12 +600,14 @@ export class RelayMCP extends McpAgent<Env> {
         try {
           // Sanitize args for DO RPC — the MCP SDK may inject non-serializable
           // properties (AbortSignal etc.) into the args object
-          const cleanArgs = JSON.parse(JSON.stringify(routed.params));
+          let cleanArgs = JSON.parse(JSON.stringify(routed.params));
           const { sanitizeAccountRefForLog } = await import("./otp");
           // mcp-local-hub-growth.CLIENT.9 — the log adds the normalized client id only.
           console.log(
             `[RelayMCP] Relaying ${tool.name} to account=${sanitizeAccountRefForLog(accountRef)} app=${await this.appName(accountRef)} client=${await this.normalizedClient(accountRef)}`,
           );
+          // chatgpt-files.ATTACH.2 — after every gate above: the file ChatGPT passed becomes the inline attachment.
+          if (this.chatGptFilesOn) cleanArgs = await withChatGptFile(routed.method, cleanArgs);
           let result = await this.relayToExtension(
             accountRef,
             routed.method,
@@ -589,6 +629,9 @@ export class RelayMCP extends McpAgent<Env> {
           //   export_chat (chat-export.MCP.2): its file comes back as base64_data the same way.
           if (!INLINE_FILE_TOOLS.has(tool.name)) {
             result = scrubInlineMedia(result);
+          } else if (this.chatGptFilesOn) {
+            // chatgpt-files.DOWNLOAD.1 — ChatGPT cannot save base64: a private link for every file.
+            result = await linkInsteadOfBytes(this.env, accountRef, result);
           }
           // mcp-manage-kaption.HELP.5 — kaption_help "read" answers the guide's live page on kaptionai.com.
           if (tool.name === "kaption_help") result = await withLiveGuide(cleanArgs, result);
