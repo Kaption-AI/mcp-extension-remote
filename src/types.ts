@@ -93,6 +93,8 @@ export interface Env {
   OTP_GUARD?: DurableObjectNamespace;
   /** mcp.RELAY_FILES.1 — "off" stops offering download links (kill switch); anything else offers them while FILES is bound. */
   MEDIA_LINKS?: string;
+  /** chatgpt-files.SWITCH.1 — "off": ChatGPT sessions list no `file` field and get base64 again (kill switch). */
+  CHATGPT_FILES?: string;
   /** mcp.RELAY_FILES.5 — a shorter link life in seconds (5..3599; local tests only). Unset: 1 hour. */
   MEDIA_LINK_TTL_S?: string;
   /** mcp.RELAY_FILES.4 — the origin of upload and download URLs (default https://mcp.kaptionai.com). */

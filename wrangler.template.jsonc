@@ -190,6 +190,9 @@
     // mcp.RELAY_FILES.1 — "off": download_media calls offer no download links (the extension answers file-too-large,
     // reason relay-no-links). Kill switch; needs the FILES bucket above.
     "MEDIA_LINKS": "on",
+    // chatgpt-files.SWITCH.1 — ChatGPT sessions only: files from the chat can be attached (OpenAI's openai/fileParams) and
+    // every download answers a private 1-hour link. "off": both as before. Other apps are never affected.
+    "CHATGPT_FILES": "on",
     "BUILD_HASH": "__BUILD_HASH__",
     "COMMIT_SHA": "__COMMIT_SHA__"
   },

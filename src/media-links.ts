@@ -401,6 +401,50 @@ function stub(env: Env, name: string): Stub {
 const UPLOAD_ID = /^[A-Za-z0-9_-]{16,64}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
+/**
+ * chatgpt-files.DOWNLOAD.1, LIMITS.1 — a link for bytes the relay already holds (a small file's answer), through the same
+ * upload, link and expiry code as the extension's. Its links are counted apart from the extension's large files, so many
+ * small ones never use up the account's large-file links. Null: links off, or the limit reached.
+ */
+export async function createLinkFromBytes(
+  env: Env,
+  accountRef: string,
+  bytes: Uint8Array,
+  file: { filename: unknown; mimetype: unknown },
+): Promise<{ download_url: string; expires_in: number; sha256: string } | null> {
+  if (!filesOn(env)) return null;
+  const account = stub(env, `acct:${accountRef}:small`);
+  const sha256 = await sha256Hex(bytes);
+  const created = await account.create({ size: bytes.length, sha256, filename: file.filename, mimetype: file.mimetype });
+  if (!created.ok) return null;
+  try {
+    const parts: Array<{ n: number; etag: string }> = [];
+    for (let n = 1; n <= created.parts; n++) {
+      const target = await account.partTarget(created.upload, n);
+      if (!target) throw new Error("upload gone");
+      const start = (n - 1) * PART_BYTES;
+      const part = await (env.FILES as unknown as FilesBucket)
+        .resumeMultipartUpload(target.record.key, target.record.uploadId)
+        .uploadPart(n, bytes.slice(start, start + target.length));
+      parts.push({ n, etag: part.etag });
+    }
+    const done = await account.complete(created.upload, parts);
+    if (!done) throw new Error("upload incomplete");
+    return { ...(await publishLink(env, done)), sha256 };
+  } catch (error) {
+    await account.abort(created.upload).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** mcp.RELAY_FILES.4, 8 — a completed upload's link, counted per day. */
+async function publishLink(env: Env, done: { token: string; meta: LinkMeta }): Promise<{ download_url: string; expires_in: number }> {
+  await stub(env, `link:${done.token}`).init(done.meta);
+  await stub(env, "totals").count(done.meta.size).catch(() => undefined);
+  console.log(`[files] link created size=${done.meta.size}`);
+  return { download_url: `${linksOrigin(env)}/files/${done.token}`, expires_in: Math.round((done.meta.expiresAt - Date.now()) / 1000) };
+}
+
 /** mcp.RELAY_FILES — the /files routes, or null when the path is not one of them. */
 export async function handleFilesRequest(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
@@ -479,11 +523,7 @@ export async function handleFilesRequest(request: Request, env: Env): Promise<Re
     }
     const done = await account.complete(upload, body.parts);
     if (!done) return problem(400, "incomplete", "The upload's parts or size do not match.");
-    await stub(env, `link:${done.token}`).init(done.meta);
-    // mcp.RELAY_FILES.8 — counted per day, aggregated.
-    await stub(env, "totals").count(done.meta.size).catch(() => undefined);
-    console.log(`[files] link created size=${done.meta.size}`);
-    return json(200, { download_url: `${linksOrigin(env)}/files/${done.token}`, expires_in: Math.round((done.meta.expiresAt - Date.now()) / 1000) });
+    return json(200, await publishLink(env, done));
   }
 
   if (parts.length === 3 && request.method === "DELETE") {

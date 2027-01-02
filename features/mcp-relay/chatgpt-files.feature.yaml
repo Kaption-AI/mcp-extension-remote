@@ -1,0 +1,43 @@
+feature:
+  name: chatgpt-files
+  product: mcp-relay
+  description: >
+    Files between ChatGPT and Kaption. Regular ChatGPT cannot upload bytes to an address, type a PDF out as base64, or
+    save base64 for the user. In ChatGPT sessions the relay takes the file ChatGPT hands over and answers downloads with
+    a private link. Claude, Claude Code, Codex, Cursor and every other client list and answer what they did before.
+
+components:
+  DETECT:
+    description: Which sessions are ChatGPT's.
+    requirements:
+      1: A session is ChatGPT's when its clientInfo normalizes to chatgpt or its OAuth registration's app is ChatGPT.
+      2: The Codex app is never ChatGPT - a registration that names Codex, or a clientInfo that starts with codex. An ordinary ChatGPT chat says "openai-mcp (Codex)" and is ChatGPT. A lookup that fails means no.
+      3: It is decided when the session starts and again when its initialize request arrives, before the first tools/list.
+      4: The Claude Directory address never has it.
+  ATTACH:
+    description: A file from the chat, attached to a message.
+    requirements:
+      1: send_message and manage_scheduled_messages list an optional top-level `file` with download_url and file_id required, mime_type and file_name declared and optional, and _meta["openai/fileParams"] = ["file"].
+      2: After every permission, plan and credit check, the relay reads the file and sends the extension the inline attachment { name, mime, size, dataB64 } it already takes. `file` never reaches the extension.
+      3: A missing name or type is filled in from the other, then from the download's Content-Type. Names lose slashes and control characters and stay within 200 characters.
+      4: Only public https addresses are read (no IP, local name, port, credentials or Kaption host), checked again on each of at most 3 redirects, within 30 seconds and 8 MiB counted while reading.
+      5: A file that cannot be attached is refused in plain words that say nothing was sent, never with the file's address. That includes file together with attachment, a scheduled message that is not mode local create or update, and a "PDF" that is not one.
+  DOWNLOAD:
+    description: A file from WhatsApp, given to the user.
+    requirements:
+      1: download_media and export_chat answer download_url, expires_in, sha256 and the file's metadata instead of base64_data, whatever the size (mcp.RELAY_FILES.4-6 - 1 hour, 3 downloads, private).
+      2: An answer that already is a link (a large file) keeps its link.
+      3: When a link cannot be made, the answer is the base64 one, as before.
+      4: The two tools' descriptions say so.
+  LIMITS:
+    description: Link limits.
+    requirements:
+      1: These links have their own count of 30 an hour and 200 a day per account, apart from the large-file links.
+  SWITCH:
+    description: Rollback.
+    requirements:
+      1: CHATGPT_FILES "off" turns all of this off. MEDIA_LINKS "off" turns only the links off.
+  PRIVACY:
+    description: What is kept and logged.
+    requirements:
+      1: No name, type, address or contents of a file is logged. Attached files are never stored by the relay.
